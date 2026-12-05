@@ -1,0 +1,44 @@
+name: release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: linux
+          - os: windows-latest
+            artifact: windows
+          - os: macos-latest
+            artifact: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and test
+        run: bash scripts/test.sh
+      - name: Package (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: bash scripts/package.sh
+      - name: Package (Windows - placeholder, requires native runner validation)
+        if: matrix.os == 'windows-latest'
+        run: echo "Configure jpackage --type msi after validating this runner."
+      - name: Package (macOS - placeholder, requires native runner validation)
+        if: matrix.os == 'macos-latest'
+        run: echo "Configure jpackage --type pkg after validating this runner."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jinit-${{ matrix.artifact }}
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.zip

@@ -1,0 +1,59 @@
+package io.jinit.generator;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import io.jinit.domain.ProjectConfig;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ArchitectureGeneratorTest {
+    @TempDir Path temp;
+
+    private ProjectConfig config(String architecture) {
+        return new ProjectConfig("api", "ao.demo.api", "21", architecture, "none", "standard",
+                true, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, temp, false);
+    }
+
+    @Test
+    void layeredGeneratesServiceAndPort() throws Exception {
+        ArchitectureGenerator.apply(config("layered"), temp);
+        String service = Files.readString(temp.resolve("src/main/java/ao/demo/api/modules/system/SystemService.java"));
+        assertTrue(service.contains("@Service"));
+        assertTrue(Files.exists(temp.resolve("src/main/java/ao/demo/api/modules/system/port/SystemGateway.java")));
+    }
+
+    @Test
+    void hexagonalGeneratesPortsAdaptersAndUseCase() throws Exception {
+        ArchitectureGenerator.apply(config("hexagonal"), temp);
+        Path base = temp.resolve("src/main/java/ao/demo/api");
+        assertTrue(Files.exists(base.resolve("domain/model/HealthStatus.java")));
+        assertTrue(Files.exists(base.resolve("application/port/in/HealthQuery.java")));
+        assertTrue(Files.exists(base.resolve("application/port/out/HealthGateway.java")));
+        assertTrue(Files.exists(base.resolve("infrastructure/adapter/in/web/HealthController.java")));
+        assertTrue(Files.exists(base.resolve("infrastructure/adapter/out/health/InMemoryHealthGateway.java")));
+        assertTrue(Files.exists(base.resolve("configuration/ArchitectureConfiguration.java")));
+    }
+
+    @Test
+    void cleanKeepsBusinessRulesIndependent() throws Exception {
+        ArchitectureGenerator.apply(config("clean"), temp);
+        Path base = temp.resolve("src/main/java/ao/demo/api");
+        assertTrue(Files.exists(base.resolve("domain/model/HealthStatus.java")));
+        assertTrue(Files.exists(base.resolve("application/usecase/HealthUseCase.java")));
+        assertTrue(Files.exists(base.resolve("infrastructure/persistence/InMemoryHealthRepository.java")));
+        assertTrue(Files.exists(base.resolve("presentation/HealthController.java")));
+    }
+
+    @Test
+    void modularMonolithGeneratesExplicitBoundaries() throws Exception {
+        ArchitectureGenerator.apply(config("modular"), temp);
+        Path base = temp.resolve("src/main/java/ao/demo/api/modules");
+        for (String module : new String[]{"users", "authentication", "notifications", "payments"}) {
+            assertTrue(Files.exists(base.resolve(module)), module);
+        }
+        assertTrue(Files.exists(temp.resolve("src/main/java/ao/demo/api/shared/SharedKernel.java")));
+        assertTrue(Files.exists(base.resolve("authentication/AuthenticationFacade.java")));
+    }
+}

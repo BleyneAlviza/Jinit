@@ -1,63 +1,43 @@
-# Architecture — jinit 0.2.0-rc1
+# Arquitectura — jinit
 
-## Generator architecture
+## Estrutura do gerador
 
-The generator is a standalone Java 21 command-line application using the JDK standard library.
+O gerador é uma aplicação Java 21 com a biblioteca padrão; apenas os testes usam JUnit 5 (via Maven).
 
-Current execution flow:
+- `io.jinit.JInit` — ponto de entrada e orquestração da geração.
+- `io.jinit.Brand` — nome, comando e versão centralizados.
+- `io.jinit.cli` — `Console` e `Menu` numerados, independentes da lógica de negócio.
+- `io.jinit.i18n` — `Language`, `Messages` (ResourceBundle), `UserPreferences`.
+- `io.jinit.domain` — `ProjectConfig`, `ArchitectureOption`, `DatabaseOption`, `SecurityProfile`.
+- `io.jinit.validation` — normalização, validação de packages Java e validação de configuração de segurança.
+- `io.jinit.infrastructure.initializr` — cliente oficial com cache, limites e extracção segura.
+- `io.jinit.generator` — templates de arquitectura.
+- `io.jinit.diagnostics` — `doctor` de ambiente e projecto.
 
-1. Parse command and options.
-2. Resolve interactive or non-interactive configuration.
-3. Validate package names, syntactic Java version format and security parameters.
-4. Fetch Spring Initializr HAL/JSON metadata (`Accept: application/vnd.initializr.v2.3+json`) and check Java version and dependency IDs against the live capability list.
-5. Build the Spring Initializr request and dependency list.
-6. Download the ZIP with a response-size limit.
-7. Extract into a temporary sibling directory with path and decompression limits.
-8. Render the selected layered Spring Boot baseline and project documentation.
-9. Run structural verification.
-10. Move the complete generated project into its final destination.
+## Fluxo de geração
 
-The final destination is not populated until generation and structural verification succeed.
+1. Resolver idioma (antes de qualquer rede).
+2. Parsear opções; validar combinações localmente em modo não-interactivo.
+3. Consultar metadados oficiais (com cache) e catálogo de dependências para a versão Boot.
+4. Resolver configuração interactiva (menus) ou por argumentos.
+5. Validar packages, arquitectura, base de dados e segurança.
+6. Descarregar ZIP, extrair com limites em directório temporário.
+7. Aplicar baseline e templates da arquitectura escolhida.
+8. Verificar estrutura e publicar com `ATOMIC_MOVE`.
 
-## Current generator implementation
+## Arquitecturas geradas
 
-- Entry point: `src/main/java/io/jinit/JInit.java`
-- Build: `scripts/build.sh`
-- Packaging: executable JAR under `dist/jinit.jar`
-- Generated application dependencies: selected through Spring Initializr
-- Project build system: Maven
-- Generated architecture: layered only
+- **Layered:** `modules/system` (controllers, serviço, porta), `common`, `config/security`.
+- **Hexagonal:** `domain/model`, `application/port/{in,out}`, `application/service`, `infrastructure/adapter/{in,out}`, `configuration`.
+- **Clean:** `domain`, `application/usecase`, `application/service`, `infrastructure/persistence`, `presentation`.
+- **Modular Monolith:** `modules/{users,authentication,notifications,payments}`, `shared`.
 
-The generator implementation remains concentrated in a single source file with static template methods. This is functional for the current MVP but is an architectural maintenance risk.
+MVC é um padrão de apresentação, não uma alternativa a estas arquitecturas.
 
-## Generated layered architecture
+## Segurança gerada
 
-The starter groups code under the selected Java package:
+Spring Security stateless, JWT HS512 com rotação de chaves e validação de claims, CORS por allowlist, headers, filtro de limitação (Redis ou memória), erros Problem Details e segredos fora do repositório.
 
-- `modules`: API controllers and future business modules
-- `common`: cross-cutting exceptions and shared components
-- `config/security`: Spring Security, JWT, CORS and optional Redis rate limiting
-- `src/test`: JWT rotation and structural regression tests
+## Não implementado
 
-Controllers are expected to delegate to services/use cases and must not access repositories directly.
-
-## Security architecture currently generated
-
-- Stateless Spring Security resource server.
-- HS512 JWT decoder with active and previous key IDs.
-- JWT token issuer service intended to be called only after authenticating a real user.
-- BCrypt `PasswordEncoder` bean with configurable strength; no login or password persistence flow yet.
-- Optional Redis rate limit filter implemented as a Spring Security-chain filter.
-- CORS allowlist and security headers.
-- Problem Details error responses.
-
-## Not currently supported
-
-- Hexagonal, Clean Architecture or Modular Monolith generation.
-- Session authentication, OAuth2 login/OIDC client or hybrid login.
-- User registration/login, account recovery, MFA and refresh tokens.
-- Per-user/per-route rate limiting.
-- Post-generation code mutation commands such as `jinit add security`.
-- Automated dependency scanning or full application security analysis.
-
-These are roadmap items, not hidden or partially claimed features.
+Login/registo/MFA/refresh tokens, sessões, OAuth2/OIDC client, `jinit add ...`, `jinit update`, SAST/DAST e autorização específica de domínio.

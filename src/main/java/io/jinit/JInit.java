@@ -1,5 +1,18 @@
 package io.jinit;
 
+import io.jinit.cli.Console;
+import io.jinit.cli.Menu;
+import io.jinit.domain.ArchitectureOption;
+import io.jinit.domain.DatabaseOption;
+import io.jinit.domain.ProjectConfig;
+import io.jinit.domain.SecurityProfile;
+import io.jinit.diagnostics.Doctor;
+import io.jinit.generator.ArchitectureGenerator;
+import io.jinit.infrastructure.initializr.InitializrClient;
+import io.jinit.i18n.Language;
+import io.jinit.i18n.Messages;
+import io.jinit.i18n.UserPreferences;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -25,7 +38,9 @@ import java.util.Set;
 import java.util.Scanner;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import javax.lang.model.SourceVersion;
+import io.jinit.validation.InputNormalizer;
+import io.jinit.validation.JavaPackageValidator;
+import io.jinit.validation.SecurityConfigValidator;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -35,7 +50,7 @@ import java.util.zip.ZipOutputStream;
  * The generator itself uses only the Java 21 standard library.
  */
 public final class JInit {
-    private static final String VERSION = "0.2.0-rc1";
+    private static Messages msg = new Messages(Language.PT);
     private static final String INITIALIZR = "https://start.spring.io/starter.zip";
     private static final int MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
     private static final int MAX_METADATA_BYTES = 5 * 1024 * 1024;
@@ -45,7 +60,7 @@ public final class JInit {
     private static final Set<String> VALUE_OPTIONS = Set.of(
             "--name", "--package", "--java", "--architecture", "--db", "--rate-limit",
             "--output", "--security-profile", "--rate-limit-max", "--rate-limit-window",
-            "--rate-limit-ban-duration", "--rate-limit-fail-mode", "--bcrypt-strength");
+            "--rate-limit-ban-duration", "--rate-limit-fail-mode", "--bcrypt-strength", "--docker");
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15))
             .followRedirects(HttpClient.Redirect.NORMAL)
@@ -55,47 +70,120 @@ public final class JInit {
 
     public static void main(String[] args) {
         try {
-            if (args.length == 0 || isHelp(args[0])) {
+            UserPreferences preferences = new UserPreferences();
+            String[] effective = resolveLanguage(args, preferences);
+            if (effective.length == 0 || isHelp(effective[0])) {
                 printHelp();
                 return;
             }
-            switch (args[0]) {
-                case "--version", "-v", "version" -> System.out.println("jinit " + VERSION);
-                case "create", "init" -> create(parseOptions(args));
+            switch (effective[0]) {
+                case "--version", "-v", "version" -> System.out.println("jinit " + Brand.VERSION);
+                case "create", "init" -> create(parseOptions(effective));
                 case "doctor", "verify" -> {
-                    if (args.length > 2) throw new IllegalArgumentException("Uso: jinit " + args[0] + " [pasta]");
-                    doctor(args.length > 1 ? Path.of(args[1]) : Path.of("."));
+                    if (effective.length > 2) throw new IllegalArgumentException("Uso: jinit " + effective[0] + " [pasta]");
+                    Path project = effective.length > 1 ? Path.of(effective[1]) : Path.of(".");
+                    doctor(project);
+                    for (Doctor.Result result : Doctor.check(project)) {
+                        System.out.println("[" + result.status() + "] " + msg.get(result.messageKey(), result.detail()));
+                    }
                 }
+                case "config" -> configCommand(effective, preferences);
                 case "self-test" -> selfTest();
                 default -> {
-                    System.err.println("Comando desconhecido: " + args[0]);
+                    System.err.println(msg.get("error.unknownCommand", effective[0]));
                     printHelp();
                     System.exit(2);
                 }
             }
         } catch (Exception e) {
-            System.err.println("\n[jinit] ERRO: " + safeMessage(e));
-            System.err.println("Consulte README.md e docs/AUDIT_REPORT.md.");
+            System.err.println("\n[jinit] " + msg.get("error.label") + " " + safeMessage(e));
+            System.err.println(msg.get("error.consult"));
             System.exit(1);
         }
+    }
+
+    /** Resolve o idioma antes de qualquer pedido de rede. Precedência: --lang, variável de ambiente, preferência guardada, primeiro arranque. */
+    private static String[] resolveLanguage(String[] args, UserPreferences preferences) throws IOException {
+        Language explicit = null;
+        List<String> remaining = new ArrayList<>();
+        for (int i = 0; i < args.length; i++) {
+            if (args[i].equals("--lang")) {
+                if (++i >= args.length) throw new IllegalArgumentException(msg.get("error.missingValue", "--lang"));
+                explicit = Language.fromCode(args[i]);
+                if (explicit == null) throw new IllegalArgumentException(msg.get("config.invalid"));
+            } else remaining.add(args[i]);
+        }
+        Language selected = explicit;
+        if (selected == null) selected = Language.fromCode(System.getenv("JINIT_LANG"));
+        if (selected == null) selected = preferences.savedLanguage();
+        String command = remaining.isEmpty() ? "" : remaining.get(0);
+        if (selected == null && List.of("create", "init", "doctor", "verify").contains(command)) {
+            selected = firstRunLanguage();
+            preferences.saveLanguage(selected);
+        }
+        if (selected == null) selected = Language.PT;
+        msg = new Messages(selected);
+        return remaining.toArray(String[]::new);
+    }
+
+    private static Language firstRunLanguage() throws IOException {
+        Console console = Console.system();
+        console.println(msg.get("prompt.language"));
+        console.println(msg.get("menu.language.pt"));
+        console.println(msg.get("menu.language.en"));
+        console.print(msg.get("prompt.language.choice") + " ");
+        String answer = InputNormalizer.normalize(console.readLine());
+        if (answer.isEmpty() || answer.equals("1")) return Language.PT;
+        if (answer.equals("2")) return Language.EN;
+        Language parsed = Language.fromCode(answer);
+        return parsed == null ? Language.PT : parsed;
+    }
+
+    private static void configCommand(String[] args, UserPreferences preferences) throws IOException {
+        if (args.length == 2 && args[1].equals("language")) {
+            Language current = preferences.savedLanguage();
+            System.out.println(msg.get("config.current", current == null ? "pt" : current.code()));
+            return;
+        }
+        if (args.length == 4 && args[1].equals("set") && args[2].equals("language")) {
+            Language language = Language.fromCode(args[3]);
+            if (language == null) throw new IllegalArgumentException(msg.get("config.invalid"));
+            preferences.saveLanguage(language);
+            System.out.println(msg.get("config.saved", language.code()));
+            return;
+        }
+        throw new IllegalArgumentException("Uso: jinit config language | jinit config set language pt|en");
     }
 
     private static void create(Map<String, String> options) throws Exception {
         // Reject invalid non-interactive options locally before depending on network access.
         if (options.containsKey("--non-interactive")) validateNonInteractiveOptions(options);
-        System.out.println("[Initializr] A consultar as opções de geração disponíveis...");
-        InitializrMetadata metadata = fetchInitializrMetadata();
-        Config config = options.containsKey("--non-interactive")
+        System.out.println("[Initializr] " + msg.get("progress.metadata"));
+        InitializrClient client = new InitializrClient();
+        InitializrClient.Metadata metadata = client.fetch();
+        if (metadata.fromCache()) System.out.println(msg.get("warning.cachedMetadata"));
+        ProjectConfig config = options.containsKey("--non-interactive")
                 ? configFromOptions(options, metadata.defaultJavaVersion())
                 : interactiveConfig(options, metadata);
         validate(config);
-        validateInitializrMetadata(config, dependenciesFor(config), metadata);
+        List<SecurityConfigValidator.Finding> findings = SecurityConfigValidator.validate(config);
+        for (SecurityConfigValidator.Finding finding : findings) {
+            System.out.println("[" + finding.status() + "] " + msg.get(finding.messageKey(), finding.arguments().toArray()));
+        }
+        if (SecurityConfigValidator.blocksGeneration(findings)) {
+            throw new IllegalArgumentException(msg.get("error.invalidConfiguration"));
+        }
+        JavaPackageValidator.Result packageResult = JavaPackageValidator.validate(config.packageName());
+        if (packageResult.styleWarning()) System.out.println(msg.get("warning.package.single", msg.packageStyleWarning(packageResult.detail())));
+        if (!config.rateLimit()) System.out.println(msg.get("warning.rateLimit.disabled"));
+        Set<String> catalog = client.dependencies(metadata);
+        InitializrClient.validate(metadata, config.javaVersion(), dependenciesFor(config), catalog);
 
         Path output = config.output().toAbsolutePath().normalize();
         Files.createDirectories(output);
         Path target = output.resolve(config.name()).normalize();
         if (!target.startsWith(output) || target.equals(output)) {
-            throw new IllegalArgumentException("O caminho de saída é inválido.");
+            throw new IllegalArgumentException(msg.get("error.targetInvalid"));
         }
         boolean targetExisted = Files.exists(target);
         if (targetExisted) {
@@ -104,7 +192,7 @@ public final class JInit {
             }
             try (var entries = Files.list(target)) {
                 if (entries.findAny().isPresent()) {
-                    throw new IllegalStateException("A pasta já existe e não está vazia: " + target);
+                    throw new IllegalStateException(msg.get("error.targetExists", target));
                 }
             }
         }
@@ -112,13 +200,13 @@ public final class JInit {
         Path staging = Files.createTempDirectory(output, ".jinit-" + config.name() + "-");
         try {
             List<String> dependencies = dependenciesFor(config);
-            System.out.println("\n[1/4] A pedir o projecto ao Spring Initializr...");
-            byte[] archive = downloadInitializr(config, dependencies, metadata);
-            System.out.println("[2/4] A extrair o projecto Maven...");
-            extractZipSafely(archive, staging);
-            System.out.println("[3/4] A aplicar a base de arquitectura e segurança...");
+            System.out.println("\n[1/4] " + msg.get("step.1"));
+            byte[] archive = client.download(initializrParameters(config, dependencies, metadata));
+            System.out.println("[2/4] " + msg.get("step.2"));
+            InitializrClient.extractSafely(archive, staging);
+            System.out.println("[3/4] " + msg.get("step.3"));
             applySecureBaseline(config, staging, dependencies);
-            System.out.println("[4/4] A validar os ficheiros gerados...");
+            System.out.println("[4/4] " + msg.get("step.4"));
             doctor(staging);
 
             // The destination only becomes visible after generation and structural verification succeed.
@@ -133,57 +221,134 @@ public final class JInit {
             throw ex;
         }
 
-        System.out.println("\nProjecto criado: " + target);
-        System.out.println("\nPróximos passos:");
+        System.out.println("\n" + msg.get("created", target));
+        System.out.println("\n" + msg.get("next.steps"));
         System.out.println("  cd " + config.name());
         System.out.println("  ./scripts/bootstrap-env.sh");
-        if (config.rateLimit() || config.database().equals("postgres")) System.out.println("  docker compose up -d");
+        if (config.docker() && (config.usesRedis() || config.database().equals("postgres"))) System.out.println("  docker compose up -d");
         System.out.println("  set -a && . ./.env && set +a");
         System.out.println("  ./mvnw verify");
         System.out.println("  ./mvnw spring-boot:run");
-        System.out.println("\nNota: a geração requer internet para contactar start.spring.io e, depois, o Maven Central.");
+        System.out.println("\n" + msg.get("note.network"));
     }
 
-    private static Config interactiveConfig(Map<String, String> options, InitializrMetadata metadata) {
+    private static ProjectConfig interactiveConfig(Map<String, String> options, InitializrClient.Metadata metadata) throws IOException {
         Scanner scanner = new Scanner(System.in);
-        System.out.println("\n jinit — Secure Spring Boot Project Initializer");
-        System.out.println(" Responde às perguntas para preparar o teu projecto.\n");
+        Menu menu = new Menu(Console.system(), msg);
+        System.out.println("\n " + msg.get("app.title"));
+        System.out.println(" " + msg.get("prompt.intro") + "\n");
 
-        String name = ask(scanner, options, "--name", "Nome do projecto", "secure-api");
-        String packageName = ask(scanner, options, "--package", "Package Java", "ao.tech360." + slug(name).replace('-', '_'));
-        System.out.println("Versões Java disponíveis: " + String.join(", ", metadata.javaVersions().stream().sorted(java.util.Comparator.comparingInt(Integer::parseInt)).toList()));
-        String javaVersion = ask(scanner, options, "--java", "Versão Java", metadata.defaultJavaVersion());
-        String architecture = askChoice(scanner, options, "--architecture", "Arquitectura", "layered", List.of("layered"));
-        String database = askChoice(scanner, options, "--db", "Base de dados", "postgres", List.of("postgres", "none"));
-        String profile = askChoice(scanner, options, "--security-profile", "Perfil de segurança", "standard",
-                List.of("development", "standard", "strict", "custom"));
-        ProfileDefaults defaults = profileDefaults(profile);
-        String rateLimit = ask(scanner, options, "--rate-limit", "Rate limiting + bloqueio temporário de IP (yes/no)", "yes").toLowerCase(Locale.ROOT);
-        boolean rateLimitEnabled = parseBoolean(rateLimit, "--rate-limit");
-        int maxRequests = parsePositiveInt(ask(scanner, options, "--rate-limit-max", "Pedidos por janela", Long.toString(defaults.maxRequests())), "--rate-limit-max");
-        Duration window = parseDuration(ask(scanner, options, "--rate-limit-window", "Janela (ex.: 1m, 30s)", defaults.window().toString()), "--rate-limit-window");
-        Duration banDuration = parseDuration(ask(scanner, options, "--rate-limit-ban-duration", "Bloqueio (ex.: 15m)", defaults.banDuration().toString()), "--rate-limit-ban-duration");
-        String failMode = askChoice(scanner, options, "--rate-limit-fail-mode", "Falha do Redis", "fail-closed", List.of("fail-closed", "fail-open"));
-        int bcryptStrength = parsePositiveInt(ask(scanner, options, "--bcrypt-strength", "BCrypt strength (10-14)", "12"), "--bcrypt-strength");
-        String output = ask(scanner, options, "--output", "Pasta de destino", ".");
-        return new Config(name, packageName, javaVersion, architecture, database, profile,
-                rateLimitEnabled, maxRequests, window, banDuration, failMode.equals("fail-open"), bcryptStrength, Path.of(output));
+        String name = ask(scanner, options, "--name", msg.get("prompt.name"), "secure-api");
+        String packageName = ask(scanner, options, "--package", msg.get("prompt.package"),
+                "ao.tech360." + slug(name).replace('-', '_'));
+        System.out.println("Versões Java disponíveis: " + String.join(", ", metadata.javaVersions().stream()
+                .sorted(java.util.Comparator.comparingInt(Integer::parseInt)).toList()));
+        String javaVersion = ask(scanner, options, "--java", msg.get("prompt.java"), metadata.defaultJavaVersion());
+
+        List<Menu.Option<ArchitectureOption>> architectures = new ArrayList<>();
+        int architectureNumber = 1;
+        for (ArchitectureOption option : ArchitectureOption.available()) {
+            architectures.add(new Menu.Option<>(architectureNumber++, msg.get(option.titleKey()),
+                    msg.get(option.descriptionKey()), option));
+        }
+        ArchitectureOption architecture = options.containsKey("--architecture")
+                ? architectureFromOption(options.get("--architecture"))
+                : menu.select(msg.get("prompt.architecture"), architectures, 1);
+
+        List<Menu.Option<DatabaseOption>> databases = new ArrayList<>();
+        int databaseNumber = 1;
+        for (DatabaseOption option : DatabaseOption.available()) {
+            databases.add(new Menu.Option<>(databaseNumber++, msg.get(option.titleKey()),
+                    msg.get(option.descriptionKey()), option));
+        }
+        DatabaseOption database = options.containsKey("--db")
+                ? databaseFromOption(options.get("--db"))
+                : menu.select(msg.get("prompt.database"), databases, 1);
+
+        List<Menu.Option<SecurityProfile>> profiles = new ArrayList<>();
+        int profileNumber = 1;
+        for (SecurityProfile option : SecurityProfile.values()) {
+            profiles.add(new Menu.Option<>(profileNumber++, msg.get(option.titleKey()),
+                    msg.get(option.descriptionKey()), option));
+        }
+        SecurityProfile profile = options.containsKey("--security-profile")
+                ? SecurityProfile.fromId(InputNormalizer.normalizeOption(options.get("--security-profile")))
+                : menu.select(msg.get("prompt.profile"), profiles, 2);
+
+        boolean docker = options.containsKey("--docker")
+                ? parseBoolean(options.get("--docker"), "--docker")
+                : menu.yesNo(msg.get("prompt.docker"), true);
+
+        ProfileDefaults defaults = profileDefaults(profile.id());
+        boolean rateLimit = true;
+        int maxRequests = (int) defaults.maxRequests();
+        Duration window = defaults.window();
+        Duration banDuration = defaults.banDuration();
+        boolean failOpen = false;
+        int bcryptStrength = 12;
+        if (profile.isCustom()) {
+            rateLimit = options.containsKey("--rate-limit")
+                    ? parseBoolean(options.get("--rate-limit"), "--rate-limit")
+                    : menu.yesNo(msg.get("prompt.rateLimit"), true);
+            if (rateLimit) {
+                maxRequests = parsePositiveInt(ask(scanner, options, "--rate-limit-max",
+                        msg.get("prompt.rateMax"), Long.toString(defaults.maxRequests())), "--rate-limit-max");
+                window = parseDuration(ask(scanner, options, "--rate-limit-window",
+                        msg.get("prompt.rateWindow"), defaults.window().toString()), "--rate-limit-window");
+                banDuration = parseDuration(ask(scanner, options, "--rate-limit-ban-duration",
+                        msg.get("prompt.rateBan"), defaults.banDuration().toString()), "--rate-limit-ban-duration");
+                failOpen = options.containsKey("--rate-limit-fail-mode")
+                        ? parseFailOpen(options.get("--rate-limit-fail-mode"))
+                        : !menu.yesNo(msg.get("prompt.failClosed"), !profile.failClosedRequired());
+            }
+            bcryptStrength = parsePositiveInt(ask(scanner, options, "--bcrypt-strength",
+                    msg.get("prompt.bcrypt"), "12"), "--bcrypt-strength");
+        } else {
+            if (options.containsKey("--rate-limit")) rateLimit = parseBoolean(options.get("--rate-limit"), "--rate-limit");
+            if (options.containsKey("--bcrypt-strength")) {
+                bcryptStrength = parsePositiveInt(options.get("--bcrypt-strength"), "--bcrypt-strength");
+            }
+        }
+
+        String output = ask(scanner, options, "--output", msg.get("prompt.output"), ".");
+        System.out.println(msg.get("summary.profile", msg.get(profile.titleKey())));
+        if (rateLimit) {
+            System.out.println(msg.get("summary.rateLimit", maxRequests, window, banDuration,
+                    msg.get(profile.rateLimitStorage().equals("memory")
+                            ? "summary.storage.memory" : "summary.storage.redis")));
+        } else {
+            System.out.println(msg.get("warning.rateLimit.disabled"));
+        }
+        return new ProjectConfig(name, packageName, javaVersion, architecture.id(), database.id(), profile.id(),
+                rateLimit, maxRequests, window, banDuration, failOpen, bcryptStrength, Path.of(output), docker);
+    }
+
+    private static ArchitectureOption architectureFromOption(String value) {
+        ArchitectureOption option = ArchitectureOption.fromId(InputNormalizer.normalizeOption(value));
+        if (!option.implemented()) throw new IllegalArgumentException(msg.get("error.invalidArchitecture", option.id()));
+        return option;
+    }
+
+    private static DatabaseOption databaseFromOption(String value) {
+        DatabaseOption option = DatabaseOption.fromId(InputNormalizer.normalizeOption(value));
+        if (!option.implemented()) throw new IllegalArgumentException(msg.get("error.invalidDatabase", option.id()));
+        return option;
     }
 
     private static void validateNonInteractiveOptions(Map<String, String> options) {
-        Config preflight = configFromOptions(options, options.getOrDefault("--java", "21"));
+        ProjectConfig preflight = configFromOptions(options, options.getOrDefault("--java", "21"));
         validate(preflight);
     }
 
-    private static Config configFromOptions(Map<String, String> options, String defaultJavaVersion) {
-        String profile = options.getOrDefault("--security-profile", "standard").toLowerCase(Locale.ROOT);
+    private static ProjectConfig configFromOptions(Map<String, String> options, String defaultJavaVersion) {
+        String profile = InputNormalizer.normalizeOption(options.getOrDefault("--security-profile", "standard"));
         ProfileDefaults defaults = profileDefaults(profile);
-        return new Config(
-                options.getOrDefault("--name", "secure-api"),
-                options.getOrDefault("--package", "ao.tech360.secureapi"),
-                options.getOrDefault("--java", defaultJavaVersion),
-                options.getOrDefault("--architecture", "layered").toLowerCase(Locale.ROOT),
-                options.getOrDefault("--db", "postgres").toLowerCase(Locale.ROOT),
+        return new ProjectConfig(
+                InputNormalizer.orDefault(options.get("--name"), "secure-api"),
+                InputNormalizer.orDefault(options.get("--package"), "ao.tech360.secureapi"),
+                InputNormalizer.orDefault(options.get("--java"), defaultJavaVersion),
+                InputNormalizer.normalizeOption(options.getOrDefault("--architecture", "layered")),
+                InputNormalizer.normalizeOption(options.getOrDefault("--db", "postgres")),
                 profile,
                 parseBoolean(options.getOrDefault("--rate-limit", "true"), "--rate-limit"),
                 parsePositiveInt(options.getOrDefault("--rate-limit-max", Long.toString(defaults.maxRequests())), "--rate-limit-max"),
@@ -191,23 +356,20 @@ public final class JInit {
                 parseDuration(options.getOrDefault("--rate-limit-ban-duration", defaults.banDuration().toString()), "--rate-limit-ban-duration"),
                 parseFailOpen(options.getOrDefault("--rate-limit-fail-mode", "fail-closed")),
                 parsePositiveInt(options.getOrDefault("--bcrypt-strength", "12"), "--bcrypt-strength"),
-                Path.of(options.getOrDefault("--output", ".")));
+                Path.of(InputNormalizer.orDefault(options.get("--output"), ".")),
+                parseBoolean(options.getOrDefault("--docker", "true"), "--docker"));
     }
 
     private static ProfileDefaults profileDefaults(String profile) {
-        return switch (profile.toLowerCase(Locale.ROOT)) {
-            case "development" -> new ProfileDefaults(300, Duration.ofMinutes(1), Duration.ofMinutes(5));
-            case "standard", "custom" -> new ProfileDefaults(120, Duration.ofMinutes(1), Duration.ofMinutes(15));
-            case "strict" -> new ProfileDefaults(60, Duration.ofMinutes(1), Duration.ofMinutes(30));
-            default -> throw new IllegalArgumentException("Perfil de segurança inválido: " + profile);
-        };
+        SecurityProfile selected = SecurityProfile.fromId(profile);
+        return new ProfileDefaults(selected.maxRequests(), selected.window(), selected.banDuration());
     }
 
     private static String ask(Scanner scanner, Map<String, String> options, String flag, String label, String fallback) {
         if (options.containsKey(flag)) return options.get(flag);
         System.out.print(label + " [" + fallback + "]: ");
-        String value = scanner.hasNextLine() ? scanner.nextLine().trim() : "";
-        return value.isEmpty() ? fallback : value;
+        String value = scanner.hasNextLine() ? scanner.nextLine() : "";
+        return InputNormalizer.orDefault(value, fallback);
     }
 
     private static String askChoice(Scanner scanner, Map<String, String> options, String flag,
@@ -220,13 +382,13 @@ public final class JInit {
     private static boolean parseBoolean(String value, String option) {
         if (value.equalsIgnoreCase("true") || value.equalsIgnoreCase("yes") || value.equalsIgnoreCase("on") || value.equals("1")) return true;
         if (value.equalsIgnoreCase("false") || value.equalsIgnoreCase("no") || value.equalsIgnoreCase("off") || value.equals("0")) return false;
-        throw new IllegalArgumentException(option + " aceita true/false, yes/no, on/off ou 1/0.");
+        throw new IllegalArgumentException(msg.get("error.invalidBoolean", option));
     }
 
     private static boolean parseFailOpen(String value) {
         if (value.equalsIgnoreCase("fail-open")) return true;
         if (value.equalsIgnoreCase("fail-closed")) return false;
-        throw new IllegalArgumentException("--rate-limit-fail-mode aceita apenas fail-open ou fail-closed.");
+        throw new IllegalArgumentException(msg.get("error.invalidFailMode"));
     }
 
     private static int parsePositiveInt(String value, String option) {
@@ -235,7 +397,7 @@ public final class JInit {
             if (parsed < 1) throw new NumberFormatException();
             return parsed;
         } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException(option + " deve ser um número inteiro positivo.");
+            throw new IllegalArgumentException(msg.get("error.invalidPositiveInt", option));
         }
     }
 
@@ -256,7 +418,7 @@ public final class JInit {
             if (duration.isNegative() || duration.isZero() || duration.toMillis() < 1) throw new IllegalArgumentException();
             return duration;
         } catch (Exception ex) {
-            throw new IllegalArgumentException(option + " deve ser uma duração positiva (ex.: 500ms, 30s, 5m ou PT5M).");
+            throw new IllegalArgumentException(msg.get("error.invalidDuration", option));
         }
     }
 
@@ -264,16 +426,16 @@ public final class JInit {
         Map<String, String> result = new LinkedHashMap<>();
         for (int i = 1; i < args.length; i++) {
             String key = args[i];
-            if (!key.startsWith("--")) throw new IllegalArgumentException("Argumento inesperado: " + key);
+            if (!key.startsWith("--")) throw new IllegalArgumentException(msg.get("error.unexpectedArgument", key));
             if (!key.equals("--non-interactive") && !VALUE_OPTIONS.contains(key)) {
-                throw new IllegalArgumentException("Opção desconhecida: " + key);
+                throw new IllegalArgumentException(msg.get("error.invalidOption", key));
             }
-            if (result.containsKey(key)) throw new IllegalArgumentException("Opção repetida: " + key);
+            if (result.containsKey(key)) throw new IllegalArgumentException(msg.get("error.duplicateOption", key));
             if (key.equals("--non-interactive")) {
                 result.put(key, "true");
             } else {
                 if (i + 1 >= args.length || args[i + 1].startsWith("--")) {
-                    throw new IllegalArgumentException("Falta o valor de " + key);
+                    throw new IllegalArgumentException(msg.get("error.missingValue", key));
                 }
                 result.put(key, args[++i]);
             }
@@ -281,246 +443,80 @@ public final class JInit {
         return result;
     }
 
-    private static void validate(Config c) {
+    private static void validate(ProjectConfig c) {
         if (!c.name().matches("[a-zA-Z0-9][a-zA-Z0-9._-]{1,49}")) {
-            throw new IllegalArgumentException("Nome inválido. Usa 2-50 letras, números, ponto, hífen ou underscore.");
+            throw new IllegalArgumentException(msg.get("error.invalidName"));
         }
-        if (!c.packageName().matches("[a-zA-Z_$][a-zA-Z0-9_$]*(\\.[a-zA-Z_$][a-zA-Z0-9_$]*)+")) {
-            throw new IllegalArgumentException("Package Java inválido. Exemplo: ao.empresa.api");
-        }
-        for (String part : c.packageName().split("\\.")) {
-            if (!SourceVersion.isIdentifier(part) || SourceVersion.isKeyword(part)) {
-                throw new IllegalArgumentException("Package Java contém palavra reservada ou identificador inválido: " + part);
-            }
-        }
+        JavaPackageValidator.Result packageCheck = JavaPackageValidator.validate(c.packageName());
+        if (!packageCheck.valid()) throw new IllegalArgumentException(msg.get("error.invalidPackage", msg.packageProblem(packageCheck)));
         try {
             int requestedJava = Integer.parseInt(c.javaVersion());
             if (requestedJava < 17 || requestedJava > 99) throw new NumberFormatException();
         } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException("--java deve ser uma versão numérica igual ou superior a 17; a disponibilidade será validada no Spring Initializr.");
+            throw new IllegalArgumentException(msg.get("error.invalidJava"));
         }
-        if (!c.architecture().equals("layered")) {
-            throw new IllegalArgumentException("Este MVP implementa arquitectura layered. Hexagonal e Clean ficam para versões futuras.");
+        if (!ArchitectureOption.available().stream().anyMatch(option -> option.id().equals(c.architecture()))) {
+            throw new IllegalArgumentException(msg.get("error.invalidArchitecture", c.architecture()));
         }
-        if (!List.of("postgres", "none").contains(c.database())) {
-            throw new IllegalArgumentException("Base de dados suportada neste MVP: postgres ou none.");
+        if (!DatabaseOption.available().stream().anyMatch(option -> option.id().equals(c.database()))) {
+            throw new IllegalArgumentException(msg.get("error.invalidDatabase", c.database()));
         }
         profileDefaults(c.securityProfile());
         if (c.rateLimitMaxRequests() < 1 || c.rateLimitMaxRequests() > 1_000_000) {
-            throw new IllegalArgumentException("--rate-limit-max deve estar entre 1 e 1000000.");
+            throw new IllegalArgumentException(msg.get("error.invalidRateMax"));
         }
         if (c.rateLimitWindow() == null || c.rateLimitWindow().toMillis() < 1 || c.rateLimitWindow().compareTo(Duration.ofDays(1)) > 0) {
-            throw new IllegalArgumentException("A janela do rate limit deve estar entre 1 ms e 1 dia.");
+            throw new IllegalArgumentException(msg.get("error.invalidWindow"));
         }
         if (c.rateLimitBanDuration() == null || c.rateLimitBanDuration().toMillis() < 1 || c.rateLimitBanDuration().compareTo(Duration.ofDays(30)) > 0) {
-            throw new IllegalArgumentException("O bloqueio deve estar entre 1 ms e 30 dias.");
+            throw new IllegalArgumentException(msg.get("error.invalidBan"));
         }
         if (c.rateLimit() && c.securityProfile().equals("strict") && c.rateLimitFailOpen()) {
-            throw new IllegalArgumentException("O perfil strict não permite fail-open para o Redis.");
+            throw new IllegalArgumentException(msg.get("error.strictFailOpen"));
         }
         if (c.bcryptStrength() < 10 || c.bcryptStrength() > 14) {
-            throw new IllegalArgumentException("BCrypt strength deve estar entre 10 e 14 para este starter.");
+            throw new IllegalArgumentException(msg.get("error.invalidBcrypt"));
         }
-        if (c.output().toString().isBlank()) throw new IllegalArgumentException("Pasta de destino inválida.");
+        if (c.output().toString().isBlank()) throw new IllegalArgumentException(msg.get("error.invalidOutput"));
     }
 
-    private static List<String> dependenciesFor(Config c) {
+    /** Packages de segmento único são válidos: o groupId é o próprio package. */
+    static String groupIdFromPackage(String packageName) {
+        int lastDot = packageName.lastIndexOf('.');
+        return lastDot > 0 ? packageName.substring(0, lastDot) : packageName;
+    }
+
+    static List<String> dependenciesFor(ProjectConfig c) {
         List<String> dependencies = new ArrayList<>(List.of("web", "validation", "security", "actuator", "oauth2-resource-server"));
-        if (c.rateLimit()) dependencies.add("data-redis");
+        if (c.usesRedis()) dependencies.add("data-redis");
         if (c.database().equals("postgres")) {
             dependencies.add("data-jpa");
             dependencies.add("postgresql");
         }
+        if (!c.database().equals("none")) dependencies.add("h2");
         return dependencies;
     }
 
-    private record InitializrMetadata(Set<String> javaVersions, Set<String> dependencyIds, String defaultJavaVersion) {}
-
-    private static InitializrMetadata fetchInitializrMetadata() throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("https://start.spring.io/"))
-                .timeout(Duration.ofSeconds(30))
-                .header("User-Agent", "jinit/" + VERSION)
-                .header("Accept", "application/vnd.initializr.v2.3+json")
-                .GET().build();
-        HttpResponse<InputStream> response = HTTP.send(request, HttpResponse.BodyHandlers.ofInputStream());
-        try (InputStream body = response.body()) {
-            long size = response.headers().firstValueAsLong("Content-Length").orElse(-1L);
-            if (size > MAX_METADATA_BYTES) throw new IOException("Os metadados do Spring Initializr excedem 5 MiB.");
-            byte[] bytes = readLimited(body, MAX_METADATA_BYTES);
-            if (response.statusCode() / 100 != 2) {
-                throw new IOException("Não foi possível consultar os metadados do Spring Initializr (HTTP " + response.statusCode() + ").");
-            }
-            return parseInitializrMetadata(new String(bytes, StandardCharsets.UTF_8));
-        }
-    }
-
-    private static InitializrMetadata parseInitializrMetadata(String json) throws IOException {
-        String javaSection = jsonSection(json, "javaVersion");
-        String dependenciesSection = jsonSection(json, "dependencies");
-        Set<String> javaVersions = jsonIds(javaSection);
-        Set<String> dependencyIds = jsonIds(dependenciesSection);
-        if (javaVersions.isEmpty() || dependencyIds.isEmpty()) {
-            throw new IOException("Os metadados do Spring Initializr não contêm versões Java ou dependências reconhecíveis.");
-        }
-        String defaultJava = jsonString(javaSection, "default");
-        if (defaultJava == null || !javaVersions.contains(defaultJava)) {
-            defaultJava = javaVersions.stream().max(java.util.Comparator.comparingInt(Integer::parseInt)).orElseThrow();
-        }
-        return new InitializrMetadata(Set.copyOf(javaVersions), Set.copyOf(dependencyIds), defaultJava);
-    }
-
-    private static String jsonSection(String json, String key) throws IOException {
-        Matcher matcher = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:").matcher(json);
-        while (matcher.find()) {
-            int start = matcher.end();
-            while (start < json.length() && Character.isWhitespace(json.charAt(start))) start++;
-            if (start >= json.length() || (json.charAt(start) != '{' && json.charAt(start) != '[')) continue;
-            int objectDepth = 0;
-            int arrayDepth = 0;
-            boolean inString = false;
-            boolean escaped = false;
-            for (int i = start; i < json.length(); i++) {
-                char ch = json.charAt(i);
-                if (inString) {
-                    if (escaped) escaped = false;
-                    else if (ch == '\\') escaped = true;
-                    else if (ch == '"') inString = false;
-                    continue;
-                }
-                if (ch == '"') { inString = true; continue; }
-                if (ch == '{') objectDepth++;
-                else if (ch == '}') objectDepth--;
-                else if (ch == '[') arrayDepth++;
-                else if (ch == ']') arrayDepth--;
-                if (objectDepth == 0 && arrayDepth == 0) {
-                    String section = json.substring(start, i + 1);
-                    // The HAL links section also has a "dependencies" key, but it contains
-                    // a URL rather than the metadata list. Continue to the actual capability.
-                    if (!jsonIds(section).isEmpty()) return section;
-                    break;
-                }
-            }
-        }
-        throw new IOException("Metadados do Spring Initializr sem o campo " + key + " com IDs reconhecíveis.");
-    }
-
-    private static String jsonString(String section, String key) {
-        Matcher matcher = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\"([^\"]+)\"").matcher(section);
-        return matcher.find() ? matcher.group(1) : null;
-    }
-
-    private static Set<String> jsonIds(String section) {
-        Set<String> ids = new LinkedHashSet<>();
-        Matcher matcher = Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"").matcher(section);
-        while (matcher.find()) ids.add(matcher.group(1));
-        return ids;
-    }
-
-    private static void validateInitializrMetadata(Config config, List<String> dependencies,
-                                                    InitializrMetadata metadata) throws IOException {
-        if (!metadata.javaVersions().contains(config.javaVersion())) {
-            throw new IOException("Java " + config.javaVersion() + " não está disponível no Spring Initializr. Versões disponíveis: "
-                    + String.join(", ", metadata.javaVersions().stream().sorted(java.util.Comparator.comparingInt(Integer::parseInt)).toList()));
-        }
-        List<String> missingDependencies = dependencies.stream()
-                .filter(dependency -> !metadata.dependencyIds().contains(dependency)).toList();
-        if (!missingDependencies.isEmpty()) {
-            throw new IOException("O Spring Initializr já não disponibiliza estas dependências: " + String.join(", ", missingDependencies));
-        }
-    }
-
-    private static byte[] downloadInitializr(Config c, List<String> dependencies, InitializrMetadata metadata) throws IOException, InterruptedException {
-        String groupId = c.packageName().substring(0, c.packageName().lastIndexOf('.'));
+    static Map<String, String> initializrParameters(ProjectConfig c, List<String> dependencies,
+                                                     InitializrClient.Metadata metadata) {
         Map<String, String> params = new LinkedHashMap<>();
         params.put("type", "maven-project");
         params.put("language", "java");
         params.put("packaging", "jar");
         params.put("javaVersion", c.javaVersion());
-        params.put("groupId", groupId);
+        params.put("bootVersion", metadata.defaultBootVersion());
+        params.put("configurationFileFormat", "yaml");
+        params.put("version", "0.0.1-SNAPSHOT");
+        params.put("groupId", groupIdFromPackage(c.packageName()));
         params.put("artifactId", c.name());
         params.put("name", c.name());
+        params.put("description", c.name());
         params.put("packageName", c.packageName());
         params.put("dependencies", String.join(",", dependencies));
-        String query = params.entrySet().stream()
-                .map(e -> enc(e.getKey()) + "=" + enc(e.getValue()))
-                .reduce((a, b) -> a + "&" + b).orElse("");
-        HttpRequest request = HttpRequest.newBuilder(URI.create(INITIALIZR + "?" + query))
-                .timeout(Duration.ofSeconds(90))
-                .header("User-Agent", "jinit/" + VERSION)
-                .header("Accept", "application/zip")
-                .GET().build();
-        HttpResponse<InputStream> response = HTTP.send(request, HttpResponse.BodyHandlers.ofInputStream());
-        try (InputStream bodyStream = response.body()) {
-            long contentLength = response.headers().firstValueAsLong("Content-Length").orElse(-1L);
-            if (contentLength > MAX_DOWNLOAD_BYTES) throw new IOException("O ZIP do Spring Initializr excede o limite de 50 MiB.");
-            byte[] body = readLimited(bodyStream, MAX_DOWNLOAD_BYTES);
-            if (response.statusCode() / 100 != 2) {
-                String detail = new String(body, StandardCharsets.UTF_8);
-                throw new IOException("Spring Initializr respondeu HTTP " + response.statusCode() + ": " + trim(detail, 500));
-            }
-            if (body.length < 4 || body[0] != 'P' || body[1] != 'K') {
-                String detail = new String(body, StandardCharsets.UTF_8);
-                throw new IOException("A resposta do Spring Initializr não parece ser um ZIP: " + trim(detail, 500));
-            }
-            return body;
-        }
+        return params;
     }
 
-    private static byte[] readLimited(InputStream input, int maxBytes) throws IOException {
-        ByteArrayOutputStream output = new ByteArrayOutputStream(Math.min(maxBytes, 8192));
-        byte[] buffer = new byte[8192];
-        int read;
-        int total = 0;
-        while ((read = input.read(buffer)) != -1) {
-            total += read;
-            if (total > maxBytes) throw new IOException("A resposta excede o limite de " + maxBytes + " bytes.");
-            output.write(buffer, 0, read);
-        }
-        return output.toByteArray();
-    }
-
-    private static void extractZipSafely(byte[] archive, Path target) throws IOException {
-        Path normalizedRoot = target.toAbsolutePath().normalize();
-        long totalExtracted = 0;
-        int entryCount = 0;
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive), StandardCharsets.UTF_8)) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                entryCount++;
-                if (entryCount > MAX_ZIP_ENTRIES) throw new IOException("O ZIP excede o limite de " + MAX_ZIP_ENTRIES + " entradas.");
-                String entryName = entry.getName();
-                if (entryName == null || entryName.isBlank() || entryName.startsWith("/") || entryName.startsWith("\\")) {
-                    throw new IOException("Entrada ZIP inválida: caminho vazio ou absoluto.");
-                }
-                Path output = normalizedRoot.resolve(entryName).normalize();
-                if (!output.startsWith(normalizedRoot) || output.equals(normalizedRoot) && !entry.isDirectory()) {
-                    throw new IOException("Entrada ZIP inválida (path traversal): " + entryName);
-                }
-                if (entry.isDirectory()) {
-                    Files.createDirectories(output);
-                } else {
-                    if (entry.getSize() > MAX_ENTRY_BYTES) throw new IOException("Entrada ZIP demasiado grande: " + entryName);
-                    Files.createDirectories(output.getParent());
-                    long entryBytes = 0;
-                    try (var out = Files.newOutputStream(output, java.nio.file.StandardOpenOption.CREATE_NEW,
-                            java.nio.file.StandardOpenOption.WRITE)) {
-                        byte[] buffer = new byte[8192];
-                        int read;
-                        while ((read = zip.read(buffer)) != -1) {
-                            entryBytes += read;
-                            totalExtracted += read;
-                            if (entryBytes > MAX_ENTRY_BYTES) throw new IOException("Entrada ZIP excede 50 MiB: " + entryName);
-                            if (totalExtracted > MAX_EXTRACTED_BYTES) throw new IOException("O conteúdo extraído excede 250 MiB.");
-                            out.write(buffer, 0, read);
-                        }
-                    }
-                }
-                zip.closeEntry();
-            }
-        }
-    }
-
-    private static void applySecureBaseline(Config c, Path root, List<String> dependencies) throws IOException {
+    private static void applySecureBaseline(ProjectConfig c, Path root, List<String> dependencies) throws IOException {
         String pkgPath = c.packageName().replace('.', '/');
         Path javaRoot = root.resolve("src/main/java").resolve(pkgPath);
         Path testRoot = root.resolve("src/test/java").resolve(pkgPath);
@@ -530,28 +526,41 @@ public final class JInit {
         Files.createDirectories(testRoot.resolve("config/security"));
         Files.createDirectories(testRoot.resolve("architecture"));
 
-        write(javaRoot.resolve("config/security/SecurityConfig.java"), securityConfig(c.packageName()));
+        write(javaRoot.resolve("config/security/SecurityConfig.java"), securityConfig(c.packageName(), rateLimitClassName(c)));
         write(javaRoot.resolve("config/security/JwtProperties.java"), jwtProperties(c.packageName()));
         write(javaRoot.resolve("config/security/JwtKeyRing.java"), jwtKeyRing(c.packageName()));
         write(javaRoot.resolve("config/security/RotatingJwtDecoder.java"), jwtDecoder(c.packageName()));
         write(javaRoot.resolve("config/security/JwtTokenService.java"), jwtTokenService(c.packageName()));
         write(javaRoot.resolve("config/security/RateLimitProperties.java"), rateLimitProperties(c.packageName()));
-        if (c.rateLimit()) {
+        if (c.usesRedis()) {
             write(javaRoot.resolve("config/security/RedisRateLimitFilter.java"), rateLimitFilter(c.packageName()));
+        } else if (c.usesInMemoryRateLimit()) {
+            write(javaRoot.resolve("config/security/InMemoryRateLimitFilter.java"), inMemoryRateLimitFilter(c.packageName()));
         } else {
-            write(javaRoot.resolve("config/security/RedisRateLimitFilter.java"), disabledRateLimitFilter(c.packageName()));
+            write(javaRoot.resolve("config/security/DisabledRateLimitFilter.java"), disabledRateLimitFilter(c.packageName()));
         }
         write(javaRoot.resolve("common/exception/GlobalExceptionHandler.java"), exceptionHandler(c.packageName()));
-        write(javaRoot.resolve("modules/system/PublicController.java"), publicController(c.packageName()));
-        write(javaRoot.resolve("modules/system/PrivateController.java"), privateController(c.packageName()));
-        write(javaRoot.resolve("modules/system/dto/ExampleRequest.java"), exampleRequest(c.packageName()));
+        if (c.architecture().equals("layered")) {
+            write(javaRoot.resolve("modules/system/PublicController.java"), publicController(c.packageName()));
+            write(javaRoot.resolve("modules/system/PrivateController.java"), privateController(c.packageName()));
+            write(javaRoot.resolve("modules/system/dto/ExampleRequest.java"), exampleRequest(c.packageName()));
+        }
+        ArchitectureGenerator.apply(c, root);
         write(testRoot.resolve("config/security/JwtKeyRotationTest.java"), jwtRotationTest(c.packageName()));
-        write(testRoot.resolve("architecture/SecurityBaselineStructureTest.java"), securityStructureTest(c.packageName()));
+        write(testRoot.resolve("architecture/SecurityBaselineStructureTest.java"), securityStructureTest(c.packageName(), rateLimitClassName(c), c.usesRedis(), "\"" + c.architecture() + "\""));
 
         write(root.resolve("src/main/resources/application.yml"), applicationYml(c, dependencies));
+        if (c.database().equals("h2")) write(root.resolve("src/main/resources/application-dev.yml"), applicationDevYml(c));
+        write(root.resolve("src/test/resources/application.yml"), applicationTestYml(c));
+        if (c.docker()) {
+            write(root.resolve("src/main/resources/application-docker.yml"), applicationDockerYml(c));
+            write(root.resolve("Dockerfile"), dockerfile());
+            write(root.resolve(".dockerignore"), dockerignore());
+            write(root.resolve("docs/DOCKER-GUIDE.md"), dockerGuide(c));
+        }
         write(root.resolve(".env.example"), envExample(c));
         write(root.resolve(".gitignore"), gitignore());
-        write(root.resolve("compose.yaml"), compose(c));
+        if (c.docker()) write(root.resolve("compose.yaml"), compose(c));
         write(root.resolve("scripts/bootstrap-env.sh"), bootstrapEnv(c));
         write(root.resolve("scripts/rotate-jwt-keys.sh"), rotateKeysScript());
         write(root.resolve("AGENTS.md"), agentsInstructions(c));
@@ -563,12 +572,12 @@ public final class JInit {
         makeExecutable(root.resolve("scripts/rotate-jwt-keys.sh"));
     }
 
-    private static void doctor(Path root) throws IOException {
+    static void doctor(Path root) throws IOException {
         Path p = root.toAbsolutePath().normalize();
         List<String> required = List.of(
                 "pom.xml", "src/main/resources/application.yml", "AGENTS.md", "SECURITY.md",
                 "jinit-manifest.json", "scripts/bootstrap-env.sh", "scripts/rotate-jwt-keys.sh",
-                "compose.yaml", "src/main/java", "src/test/java");
+                "src/main/java", "src/test/java");
         List<String> missing = new ArrayList<>();
         for (String item : required) if (!Files.exists(p.resolve(item))) missing.add(item);
         if (Files.exists(p.resolve("src/test/java"))) {
@@ -582,55 +591,81 @@ public final class JInit {
         if (Files.exists(p.resolve("src/main/java"))) {
             try (var paths = Files.walk(p.resolve("src/main/java"))) {
                 List<String> javaFiles = paths.filter(Files::isRegularFile).map(path -> path.getFileName().toString()).toList();
-                for (String expected : List.of("SecurityConfig.java", "JwtKeyRing.java", "RotatingJwtDecoder.java", "GlobalExceptionHandler.java", "RedisRateLimitFilter.java")) {
+                for (String expected : List.of("SecurityConfig.java", "JwtKeyRing.java", "RotatingJwtDecoder.java", "GlobalExceptionHandler.java")) {
                     if (!javaFiles.contains(expected)) missing.add("src/main/java/**/" + expected);
                 }
             }
         }
         Path manifest = p.resolve("jinit-manifest.json");
         if (Files.exists(manifest)) {
+            boolean dockerEnabled = Files.readString(manifest).matches("(?s).*\"docker\"\\s*:\\s*true.*");
+            if (dockerEnabled && !Files.exists(p.resolve("compose.yaml"))) missing.add("compose.yaml");
+            if (!dockerEnabled && Files.exists(p.resolve("compose.yaml"))) missing.add("compose.yaml inesperado");
             String manifestText = Files.readString(manifest);
+            Matcher architectureMatcher = Pattern.compile("\"architecture\"\\s*:\\s*\"([^\"]+)\"").matcher(manifestText);
+            String architecture = architectureMatcher.find() ? architectureMatcher.group(1) : "layered";
+            String architectureFile = switch (architecture) {
+                case "hexagonal" -> "HealthService.java";
+                case "clean" -> "HealthUseCase.java";
+                case "modular" -> "AuthenticationFacade.java";
+                default -> "SystemService.java";
+            };
+            if (Files.exists(p.resolve("src/main/java"))) {
+                try (var paths = Files.walk(p.resolve("src/main/java"))) {
+                    boolean present = paths.anyMatch(path -> path.getFileName().toString().equals(architectureFile));
+                    if (!present) missing.add("ficheiro de arquitectura ausente: " + architectureFile);
+                }
+            }
             boolean rateLimitEnabled = manifestText.matches("(?s).*\"rateLimit\"\\s*:\\s*true.*");
+            boolean redisStorage = manifestText.matches("(?s).*\"rateLimitStorage\"\\s*:\\s*\"redis\".*");
             boolean redisDeclared = manifestText.matches("(?s).*\"redis\"\\s*:\\s*true.*");
             boolean redisDependency = manifestText.contains("\"data-redis\"");
-            if (rateLimitEnabled != redisDeclared || rateLimitEnabled != redisDependency) {
+            if (redisStorage != redisDeclared || redisStorage != redisDependency) {
                 missing.add("manifesto inconsistente: rateLimit/redis/dependencies");
+            }
+            if (rateLimitEnabled && !redisStorage && !manifestText.matches("(?s).*\"rateLimitStorage\"\\s*:\\s*\"memory\".*")) {
+                missing.add("manifesto inconsistente: storage do rate limit");
             }
             Path appConfig = p.resolve("src/main/resources/application.yml");
             if (Files.exists(appConfig)) {
                 boolean redisConfigured = Files.readString(appConfig).contains("    redis:");
-                if (rateLimitEnabled != redisConfigured) missing.add("application.yml inconsistente com rateLimit");
+                if (redisStorage != redisConfigured) missing.add("application.yml inconsistente com o storage do rateLimit");
             }
             Path compose = p.resolve("compose.yaml");
             if (Files.exists(compose)) {
                 boolean redisService = Files.readString(compose).contains("  redis:");
-                if (rateLimitEnabled != redisService) missing.add("compose.yaml inconsistente com rateLimit");
+                if (redisStorage != redisService) missing.add("compose.yaml inconsistente com o storage do rateLimit");
             }
         }
         if (missing.isEmpty()) {
-            System.out.println("[doctor] Estrutura e coerência básica encontradas em " + p);
+            System.out.println("[doctor] " + msg.get("doctor.ok", p));
         } else {
-            System.out.println("[doctor] Problemas encontrados: " + String.join(", ", missing));
+            System.out.println("[doctor] " + msg.get("doctor.problems", String.join(", ", missing)));
         }
-        if (!missing.isEmpty()) throw new IllegalStateException("A validação da estrutura falhou.");
+        if (!missing.isEmpty()) throw new IllegalStateException(msg.get("doctor.failed"));
     }
 
     private static void selfTest() throws Exception {
         int checks = 0;
         require(slug("Gas Express API").equals("gas-express-api"), "slug normalizer"); checks++;
+        require(InputNormalizer.normalize(" lumi  ").equals("lumi"), "input whitespace normalization"); checks++;
+        require(JavaPackageValidator.validate("lumi").valid(), "single-segment Java package accepted"); checks++;
+        require(JavaPackageValidator.validate(" lumi  ").styleWarning(), "style warning for single segment"); checks++;
+        require(!JavaPackageValidator.validate(".lumi").valid() && !JavaPackageValidator.validate("ao..lumi").valid()
+                && !JavaPackageValidator.validate("ao.class").valid(), "malformed packages rejected"); checks++;
         require(enc("a b").equals("a+b"), "URL encoding"); checks++;
-        Config standard = new Config("demo-api", "ao.demo.api", "21", "layered", "none", "standard",
+        ProjectConfig standard = new ProjectConfig("demo-api", "ao.demo.api", "21", "layered", "none", "standard",
                 true, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."));
         validate(standard); checks++;
-        require(!dependenciesFor(new Config("demo-api", "ao.demo.api", "21", "layered", "none", "standard",
+        require(!dependenciesFor(new ProjectConfig("demo-api", "ao.demo.api", "21", "layered", "none", "standard",
                 false, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."))).contains("data-redis"),
                 "Redis dependency omitted when rate limiting disabled"); checks++;
-        String noRedisYaml = applicationYml(new Config("demo-api", "ao.demo.api", "21", "layered", "none", "standard",
+        String noRedisYaml = applicationYml(new ProjectConfig("demo-api", "ao.demo.api", "21", "layered", "none", "standard",
                 false, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of(".")), List.of());
         require(!noRedisYaml.contains("    redis:"), "Redis application config omitted when disabled"); checks++;
-        require(compose(new Config("demo-api", "ao.demo.api", "21", "layered", "none", "standard",
-                false, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."))).equals("services: {}\n"),
-                "empty compose services when Redis and database are disabled"); checks++;
+        require(compose(new ProjectConfig("demo-api", "ao.demo.api", "21", "layered", "none", "standard",
+                false, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."))).isEmpty(),
+                "no compose file when Docker is disabled"); checks++;
         require(profileDefaults("strict").maxRequests() == 60, "strict profile defaults"); checks++;
         require(parseDuration("30s", "test").equals(Duration.ofSeconds(30)), "duration parser"); checks++;
         require(parseBoolean("yes", "test") && !parseBoolean("false", "test"), "strict boolean parser"); checks++;
@@ -639,45 +674,45 @@ public final class JInit {
         expectFailure(() -> parseFailOpen("sometimes"), "invalid fail mode rejected"); checks++;
         expectFailure(() -> configFromOptions(parseOptions(new String[]{"create", "--non-interactive", "--rate-limit-fail-mode", "sometimes"}), "21"), "invalid non-interactive fail mode rejected"); checks++;
         expectFailure(() -> validateNonInteractiveOptions(parseOptions(new String[]{"create", "--non-interactive", "--rate-limit", "maybe"})), "non-interactive preflight rejects invalid boolean before network"); checks++;
-        InitializrMetadata sampleMetadata = parseInitializrMetadata("{\"_links\":{\"dependencies\":{\"href\":\"/dependencies{?bootVersion}\"}},\"javaVersion\":{\"default\":\"21\",\"values\":[{\"id\":\"17\"},{\"id\":\"21\"},{\"id\":\"25\"}]},\"dependencies\":{\"values\":[{\"id\":\"web\"},{\"id\":\"validation\"},{\"id\":\"security\"},{\"id\":\"actuator\"},{\"id\":\"oauth2-resource-server\"},{\"id\":\"data-redis\"}]}}");
+        InitializrClient.Metadata sampleMetadata = InitializrClient.parseMetadata("{\"_links\":{\"dependencies\":{\"href\":\"/dependencies{?bootVersion}\"}},\"javaVersion\":{\"default\":\"21\",\"values\":[{\"id\":\"17\"},{\"id\":\"21\"},{\"id\":\"25\"}]},\"dependencies\":{\"values\":[{\"id\":\"web\"},{\"id\":\"validation\"},{\"id\":\"security\"},{\"id\":\"actuator\"},{\"id\":\"oauth2-resource-server\"},{\"id\":\"data-redis\"}]}}");
         require(sampleMetadata.javaVersions().contains("25") && sampleMetadata.dependencyIds().contains("data-redis") && sampleMetadata.defaultJavaVersion().equals("21"), "Initializr metadata parser/default"); checks++;
-        validateInitializrMetadata(standard, dependenciesFor(standard), sampleMetadata);
+        InitializrClient.validate(sampleMetadata, standard.javaVersion(), dependenciesFor(standard), sampleMetadata.dependencyIds());
         // A compact mock verifies unsupported options fail before a project download.
-        expectFailure(() -> validateInitializrMetadata(standard, List.of("data-jpa"), sampleMetadata), "unsupported Initializr dependency rejected"); checks++;
+        expectFailure(() -> InitializrClient.validate(sampleMetadata, standard.javaVersion(), List.of("data-jpa"), sampleMetadata.dependencyIds()), "unsupported Initializr dependency rejected"); checks++;
         expectFailure(() -> parseOptions(new String[]{"create", "--unknown", "x"}), "unknown CLI option rejected"); checks++;
-        expectFailure(() -> validate(new Config("demo-api", "ao.demo.class", "21", "layered", "none", "standard",
+        expectFailure(() -> validate(new ProjectConfig("demo-api", "ao.demo.class", "21", "layered", "none", "standard",
                 false, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."))), "Java keyword rejected in package"); checks++;
-        expectFailure(() -> validate(new Config("demo-api", "ao.demo.api", "21", "layered", "none", "strict",
+        expectFailure(() -> validate(new ProjectConfig("demo-api", "ao.demo.api", "21", "layered", "none", "strict",
                 true, 60, Duration.ofMinutes(1), Duration.ofMinutes(30), true, 12, Path.of("."))), "strict profile rejects fail-open"); checks++;
 
         Path safeRoot = Files.createTempDirectory("jinit-self-test-safe-");
-        extractZipSafely(singleEntryZip("safe.txt", "works"), safeRoot);
+        InitializrClient.extractSafely(singleEntryZip("safe.txt", "works"), safeRoot);
         require(Files.readString(safeRoot.resolve("safe.txt")).equals("works"), "ZIP extraction"); checks++;
         deleteTree(safeRoot);
 
         Path attackRoot = Files.createTempDirectory("jinit-self-test-zip-slip-");
         boolean zipSlipBlocked = false;
-        try { extractZipSafely(singleEntryZip("../escape.txt", "blocked"), attackRoot); }
+        try { InitializrClient.extractSafely(singleEntryZip("../escape.txt", "blocked"), attackRoot); }
         catch (IOException expected) { zipSlipBlocked = true; }
         require(zipSlipBlocked, "ZIP path traversal protection"); checks++;
         deleteTree(attackRoot);
 
         boolean responseLimitWorks = false;
-        try { readLimited(new java.io.ByteArrayInputStream(new byte[10]), 9); }
+        try { InitializrClient.readLimited(new java.io.ByteArrayInputStream(new byte[10]), 9); }
         catch (IOException expected) { responseLimitWorks = true; }
         require(responseLimitWorks, "bounded HTTP response reader"); checks++;
 
         Path generatedRoot = Files.createTempDirectory("jinit-generated-self-test-");
         try {
             Files.writeString(generatedRoot.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
-            Config disabled = new Config("demo-api", "ao.demo.api", "21", "layered", "none", "custom",
+            ProjectConfig disabled = new ProjectConfig("demo-api", "ao.demo.api", "21", "layered", "none", "custom",
                     false, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."));
             applySecureBaseline(disabled, generatedRoot, dependenciesFor(disabled));
             doctor(generatedRoot);
             String generatedYaml = Files.readString(generatedRoot.resolve("src/main/resources/application.yml"));
             String generatedEnv = Files.readString(generatedRoot.resolve(".env.example"));
             require(!generatedYaml.contains("    redis:") && !generatedEnv.contains("REDIS_PASSWORD"), "disabled Redis omitted from generated files"); checks++;
-            require(Files.readString(generatedRoot.resolve("compose.yaml")).equals("services: {}\n"), "disabled compose has no unnecessary services"); checks++;
+            require(!Files.exists(generatedRoot.resolve("compose.yaml")), "no compose file when Docker is disabled"); checks++;
             require(runBashSyntax(generatedRoot.resolve("scripts/bootstrap-env.sh")), "generated bootstrap shell syntax"); checks++;
             require(runBashSyntax(generatedRoot.resolve("scripts/rotate-jwt-keys.sh")), "generated key rotation shell syntax"); checks++;
         } finally { deleteTree(generatedRoot); }
@@ -685,14 +720,18 @@ public final class JInit {
         Path redisRoot = Files.createTempDirectory("jinit-generated-redis-self-test-");
         try {
             Files.writeString(redisRoot.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
-            Config enabled = new Config("demo-api", "ao.demo.api", "21", "layered", "none", "standard",
-                    true, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."));
+            ProjectConfig enabled = new ProjectConfig("demo-api", "ao.demo.api", "21", "layered", "none", "standard",
+                    true, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."), true);
             applySecureBaseline(enabled, redisRoot, dependenciesFor(enabled));
             doctor(redisRoot);
             require(Files.readString(redisRoot.resolve("compose.yaml")).contains("  redis:"), "Redis service generated when rate limiting enabled"); checks++;
             require(Files.readString(redisRoot.resolve(".env.example")).contains("REDIS_PASSWORD"), "Redis secret placeholder generated when enabled"); checks++;
+            require(Files.exists(redisRoot.resolve("Dockerfile")) && Files.exists(redisRoot.resolve(".dockerignore"))
+                    && Files.exists(redisRoot.resolve("docs/DOCKER-GUIDE.md")), "Docker files generated when Docker is enabled"); checks++;
+        String generatedSecurityConfig = Files.readString(redisRoot.resolve("src/main/java/ao/demo/api/config/security/SecurityConfig.java"));
+        require(generatedSecurityConfig.contains("corsConfigurationSource(allowedOrigins)"), "generated CORS wiring passes allowed origins"); checks++;
         } finally { deleteTree(redisRoot); }
-        System.out.println("[self-test] " + checks + " verificações passaram.");
+        System.out.println("[self-test] " + msg.get("selftest.pass", checks));
     }
 
     private static boolean runBashSyntax(Path script) throws IOException, InterruptedException {
@@ -734,36 +773,7 @@ public final class JInit {
     private static boolean isHelp(String value) { return value.equals("--help") || value.equals("-h") || value.equals("help"); }
 
     private static void printHelp() {
-        System.out.println("""
-                jinit — Secure Spring Boot Project Initializer
-                Uso:
-                  jinit create                         Assistente interactivo
-                  jinit create --non-interactive --name catalog-api --package ao.demo.catalog --java 21 --db postgres
-                  jinit doctor [pasta]                 Verifica a estrutura de um projecto gerado
-                  jinit verify [pasta]                 Alias de doctor
-                  jinit self-test                      Executa testes locais do CLI (sem internet)
-                  jinit --version                      Mostra a versão
-
-                Opções de create:
-                  --name NOME                   Nome do projecto
-                  --package PACOTE              Ex.: ao.empresa.catalog
-                  --java VERSION                Validada dinamicamente pelos metadados do Initializr
-                  --architecture layered       Arquitectura actualmente implementada
-                  --db postgres|none            Base de dados (default: postgres)
-                  --security-profile PROFILE   development|standard|strict|custom
-                  --rate-limit true|false       Rate limit e bloqueio temporário por IP
-                  --rate-limit-max N            Pedidos por janela (default depende do perfil)
-                  --rate-limit-window DURATION  Ex.: 30s, 1m, PT1M
-                  --rate-limit-ban-duration DURATION Ex.: 5m, 15m
-                  --rate-limit-fail-mode MODE   fail-closed|fail-open
-                  --bcrypt-strength N            10-14 (bean disponível para futura identidade)
-                  --output PASTA                 Pasta onde o projecto será criado
-                  --non-interactive             Não abrir perguntas interactivas
-
-                Requisitos: JDK 21+ para executar o jinit. A geração online requer acesso a start.spring.io.
-                Versões Java e IDs de dependências são confirmados nos metadados remotos antes do download.
-                O MVP ainda gera apenas autenticação bearer JWT, BCrypt configurável e arquitectura layered.
-                """);
+        System.out.println(msg.get("help.text"));
     }
 
     private static String enc(String value) { return URLEncoder.encode(value, StandardCharsets.UTF_8); }
@@ -781,15 +791,11 @@ public final class JInit {
         try { file.toFile().setExecutable(true, true); } catch (Exception ignored) { }
     }
 
-    private record Config(String name, String packageName, String javaVersion, String architecture,
-                          String database, String securityProfile, boolean rateLimit, int rateLimitMaxRequests,
-                          Duration rateLimitWindow, Duration rateLimitBanDuration, boolean rateLimitFailOpen,
-                          int bcryptStrength, Path output) {}
     private record ProfileDefaults(long maxRequests, Duration window, Duration banDuration) {}
 
     // ------------------------ Generated application templates ------------------------
 
-    private static String securityConfig(String p) { return """
+    private static String securityConfig(String p, String filterClass) { return """
             package %s.config.security;
 
             import java.util.List;
@@ -829,20 +835,21 @@ public final class JInit {
 
                 // The filter is inserted into Spring Security's chain below; prevent duplicate servlet registration.
                 @Bean
-                FilterRegistrationBean<RedisRateLimitFilter> rateLimitFilterRegistration(RedisRateLimitFilter filter) {
-                    FilterRegistrationBean<RedisRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+                FilterRegistrationBean<%s> rateLimitFilterRegistration(%s filter) {
+                    FilterRegistrationBean<%s> registration = new FilterRegistrationBean<>(filter);
                     registration.setEnabled(false);
                     return registration;
                 }
 
                 @Bean
                 SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
-                                                        RedisRateLimitFilter rateLimitFilter) throws Exception {
+                                                        %s rateLimitFilter,
+                                                        @Value("${security.cors.allowed-origins}") List<String> allowedOrigins) throws Exception {
                     http
                         // CSRF is disabled only because this starter is stateless and uses bearer tokens,
                         // never browser cookies for authentication. Re-enable CSRF for cookie-based auth.
                         .csrf(csrf -> csrf.disable())
-                        .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                        .cors(cors -> cors.configurationSource(corsConfigurationSource(allowedOrigins)))
                         .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                         .headers(headers -> headers
                             .frameOptions(frame -> frame.deny())
@@ -889,7 +896,7 @@ public final class JInit {
                     return source;
                 }
             }
-            """.formatted(p); }
+            """.formatted(p, filterClass, filterClass, filterClass, filterClass); }
 
     private static String jwtProperties(String p) { return """
             package %s.config.security;
@@ -1089,6 +1096,94 @@ public final class JInit {
             }
             """.formatted(p); }
 
+    private static String rateLimitClassName(ProjectConfig c) {
+        if (c == null) return "RateLimitFilter";
+        if (c.usesRedis()) return "RedisRateLimitFilter";
+        if (c.usesInMemoryRateLimit()) return "InMemoryRateLimitFilter";
+        return "DisabledRateLimitFilter";
+    }
+
+    static String inMemoryRateLimitFilter(String p) { return """
+            package %s.config.security;
+
+            import jakarta.servlet.FilterChain;
+            import jakarta.servlet.ServletException;
+            import jakarta.servlet.http.HttpServletRequest;
+            import jakarta.servlet.http.HttpServletResponse;
+            import java.io.IOException;
+            import java.util.concurrent.ConcurrentHashMap;
+            import org.springframework.http.MediaType;
+            import org.springframework.stereotype.Component;
+            import org.springframework.web.filter.OncePerRequestFilter;
+
+            /**
+             * Development-only fixed-window limiter. It is local to one JVM and is not distributed.
+             * Do not use it for horizontally scaled production applications.
+             */
+            @Component
+            public class InMemoryRateLimitFilter extends OncePerRequestFilter {
+                private final RateLimitProperties properties;
+                private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
+
+                public InMemoryRateLimitFilter(RateLimitProperties properties) {
+                    this.properties = properties;
+                    if (properties.maxRequests() < 1 || properties.maxRequests() > 1_000_000
+                            || properties.window() == null || properties.window().toMillis() < 1
+                            || properties.banDuration() == null || properties.banDuration().toMillis() < 1) {
+                        throw new IllegalStateException("Configuração de rate limit inválida.");
+                    }
+                }
+
+                @Override
+                protected boolean shouldNotFilter(HttpServletRequest request) {
+                    return !properties.enabled() || "OPTIONS".equalsIgnoreCase(request.getMethod())
+                            || request.getRequestURI().equals("/actuator/health")
+                            || request.getRequestURI().startsWith("/actuator/health/");
+                }
+
+                @Override
+                protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                                FilterChain chain) throws ServletException, IOException {
+                    String ip = request.getRemoteAddr();
+                    long now = System.currentTimeMillis();
+                    Window state = windows.compute(ip, (key, current) -> {
+                        Window value = current == null || current.resetAt <= now
+                                ? new Window(0, now + properties.window().toMillis())
+                                : current;
+                        if (value.bannedUntil > now) return value;
+                        value.count++;
+                        if (value.count > properties.maxRequests()) {
+                            value.bannedUntil = now + properties.banDuration().toMillis();
+                        }
+                        return value;
+                    });
+                    if (windows.size() > 10_000) windows.clear();
+                    response.setHeader("X-RateLimit-Limit", Long.toString(properties.maxRequests()));
+                    if (state.bannedUntil > now) {
+                        response.setStatus(429);
+                        response.setHeader("Retry-After", Long.toString(Math.max(1, properties.banDuration().toSeconds())));
+                        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                        response.getWriter().write("{\\\"type\\\":\\\"about:blank\\\",\\\"title\\\":\\\"Too Many Requests\\\",\\\"status\\\":429,\\\"detail\\\":\\\"IP temporariamente bloqueado por excesso de pedidos.\\\"}");
+                        return;
+                    }
+                    response.setHeader("X-RateLimit-Remaining",
+                            Long.toString(Math.max(0, properties.maxRequests() - state.count)));
+                    chain.doFilter(request, response);
+                }
+
+                private static final class Window {
+                    private long count;
+                    private final long resetAt;
+                    private long bannedUntil;
+
+                    private Window(long count, long resetAt) {
+                        this.count = count;
+                        this.resetAt = resetAt;
+                    }
+                }
+            }
+            """.formatted(p); }
+
     private static String rateLimitProperties(String p) { return """
             package %s.config.security;
 
@@ -1220,7 +1315,7 @@ public final class JInit {
 
             /** No-op implementation used only when the user explicitly disables rate limiting. */
             @Component
-            public class RedisRateLimitFilter extends OncePerRequestFilter {
+            public class DisabledRateLimitFilter extends OncePerRequestFilter {
                 @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                                          FilterChain chain) throws ServletException, IOException {
                     chain.doFilter(request, response);
@@ -1361,7 +1456,7 @@ public final class JInit {
             }
             """.formatted(p); }
 
-    private static String securityStructureTest(String p) { return """
+    private static String securityStructureTest(String p, String filterClass, boolean redis, String architectureLiteral) { return """
             package %s.architecture;
 
             import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -1378,18 +1473,22 @@ public final class JInit {
              */
             class SecurityBaselineStructureTest {
                 private static final Path MAIN = Path.of("src/main/java");
+                private static final boolean REDIS = %s;
+                private static final String ARCHITECTURE = %s;
 
                 @Test
                 void mandatorySecurityComponentsMustRemainPresent() throws IOException {
                     List<String> required = List.of(
                             "SecurityConfig.java", "JwtProperties.java", "JwtKeyRing.java",
-                            "RotatingJwtDecoder.java", "JwtTokenService.java", "GlobalExceptionHandler.java");
+                            "RotatingJwtDecoder.java", "JwtTokenService.java", "GlobalExceptionHandler.java",
+                            "%s.java");
                     List<String> files;
                     try (var paths = Files.walk(MAIN)) {
                         files = paths.filter(Files::isRegularFile)
                                 .map(path -> path.getFileName().toString()).toList();
                     }
                     required.forEach(name -> assertTrue(files.contains(name), "Missing baseline component: " + name));
+                    assertTrue(files.contains(architectureFile(ARCHITECTURE)), "Missing architecture component: " + ARCHITECTURE);
 
                     String securityConfig = readSource("SecurityConfig.java");
                     assertTrue(securityConfig.contains("anyRequest().authenticated()"), "Default route policy must require authentication");
@@ -1402,8 +1501,9 @@ public final class JInit {
                 void rateLimitMustRemainWiredWhenEnabled() throws IOException {
                     String manifest = Files.readString(Path.of("jinit-manifest.json"));
                     if (manifest.contains("\\\"rateLimit\\\": true")) {
-                        String source = readSource("RedisRateLimitFilter.java");
-                        assertTrue(source.contains("redis.execute"), "Redis Lua rate limiter must remain active");
+                        String source = readSource("%s.java");
+                        if (REDIS) assertTrue(source.contains("redis.execute"), "Redis Lua rate limiter must remain active");
+                        else assertTrue(source.contains("ConcurrentHashMap"), "In-memory rate limiter must remain active");
                         assertTrue(source.contains("request.getRemoteAddr()"), "IP must come from the socket peer by default");
                         assertTrue(source.contains("Retry-After"), "Rate-limit response must expose Retry-After");
                     }
@@ -1427,6 +1527,15 @@ public final class JInit {
                     assertTrue(ignore.lines().anyMatch(line -> line.trim().equals(".env")), ".env must remain git-ignored");
                 }
 
+                private static String architectureFile(String architecture) {
+                    return switch (architecture) {
+                        case "hexagonal" -> "HealthService.java";
+                        case "clean" -> "HealthUseCase.java";
+                        case "modular" -> "AuthenticationFacade.java";
+                        default -> "SystemService.java";
+                    };
+                }
+
                 private static String readSource(String fileName) throws IOException {
                     try (var paths = Files.walk(MAIN)) {
                         Path match = paths.filter(Files::isRegularFile)
@@ -1436,24 +1545,142 @@ public final class JInit {
                     }
                 }
             }
-            """.formatted(p); }
+            """.formatted(p, redis, architectureLiteral, filterClass, filterClass); }
 
-    private static String applicationYml(Config c, List<String> dependencies) {
-        String datasource = c.database().equals("postgres")
-                ? "  datasource:\n" +
-                  "    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/app_db}\n" +
-                  "    username: ${DATABASE_USERNAME:app}\n" +
-                  "    password: ${DATABASE_PASSWORD:}\n" +
-                  "  jpa:\n" +
-                  "    open-in-view: false\n" +
-                  "    hibernate:\n" +
-                  "      ddl-auto: validate\n" +
-                  "    properties:\n" +
-                  "      hibernate:\n" +
-                  "        jdbc:\n" +
-                  "          time_zone: UTC\n"
-                : "";
-        String redis = c.rateLimit()
+    private static String applicationDevYml(ProjectConfig c) { return """
+            # Perfil de desenvolvimento: activo apenas com SPRING_PROFILES_ACTIVE=development.
+            spring:
+              datasource:
+                url: ${DATABASE_URL:jdbc:h2:mem:app_db;DB_CLOSE_DELAY=-1}
+                username: ${DATABASE_USERNAME:sa}
+                password: ${DATABASE_PASSWORD:}
+              h2:
+                console:
+                  enabled: true
+                  path: /h2-console
+                  settings:
+                    web-allow-others: false
+            jinit:
+              security:
+                profile: development
+            """; }
+
+    static String applicationDockerYml(ProjectConfig c) {
+        StringBuilder yaml = new StringBuilder("""
+                # Perfil docker: activo apenas com SPRING_PROFILES_ACTIVE=docker.
+                # Nomes de serviço são usados dentro da rede do Compose, nunca "localhost".
+                """);
+        if (c.database().equals("postgres")) {
+            yaml.append("spring:\n  datasource:\n    url: ${DATABASE_URL:jdbc:postgresql://postgres:5432/app_db}\n");
+        }
+        if (c.usesRedis()) {
+            if (c.database().equals("postgres")) yaml.append("  data:\n");
+            else yaml.append("spring:\n  data:\n");
+            yaml.append("    redis:\n      host: ${REDIS_HOST:redis}\n      port: ${REDIS_PORT:6379}\n      password: ${REDIS_PASSWORD:}\n");
+        }
+        return yaml.toString();
+    }
+
+    private static String applicationTestYml(ProjectConfig c) {
+        String h2 = c.database().equals("none") ? "" :
+                "spring:\n  datasource:\n    url: jdbc:h2:mem:test_db;DB_CLOSE_DELAY=-1\n" +
+                "    driver-class-name: org.h2.Driver\n    username: sa\n    password: \"\"\n" +
+                "  jpa:\n    hibernate:\n      ddl-auto: create-drop\n";
+        return h2 + """
+                # APENAS PARA TESTES: valores fictícios, nunca usar em produção.
+                jinit:
+                  security:
+                    profile: %s
+                security:
+                  passwords:
+                    bcrypt-strength: 10
+                  jwt:
+                    issuer: https://test.invalid/issuer
+                    audience: test-api
+                    current-kid: test-key-1
+                    current-secret: dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dA==
+                    access-token-ttl: 15m
+                  cors:
+                    allowed-origins: http://localhost:3000
+                  rate-limit:
+                    enabled: false
+                    max-requests: 120
+                    window: 1m
+                    ban-duration: 15m
+                    fail-open: false
+                """.formatted(c.securityProfile());
+    }
+
+    private static String dockerfile() { return """
+            # Construir: docker build -t app-local .
+            FROM maven:3.9-eclipse-temurin-21 AS build
+            WORKDIR /workspace
+            COPY . .
+            RUN mvn -q -DskipTests package
+
+            FROM eclipse-temurin:21-jre-jammy AS runtime
+            WORKDIR /app
+            RUN groupadd --system app && useradd --system --gid app app
+            COPY --from=build /workspace/target/*.jar app.jar
+            USER app
+            EXPOSE 8080
+            ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+            """; }
+
+    private static String dockerignore() { return """
+            target/
+            .git/
+            .env
+            .env.*
+            !.env.example
+            *.log
+            .idea/
+            .vscode/
+            """; }
+
+    private static String dockerGuide(ProjectConfig c) {
+        StringBuilder text = new StringBuilder("# Docker — ")
+                .append(c.name()).append("\n\n");
+        text.append("Ficheiros gerados: `compose.yaml`, `Dockerfile`, `.dockerignore`, `.env.example` e `application-docker.yml`.\n\n");
+        text.append("## Arranque\n\n```bash\n./scripts/bootstrap-env.sh\ndocker compose up -d\nSPRING_PROFILES_ACTIVE=docker ./mvnw spring-boot:run\n```\n\n");
+        if (c.usesRedis()) text.append("Redis (`redis:6379` no interior da rede; `127.0.0.1:6379` no host) é usado pelo limitador distribuído.\n");
+        if (c.database().equals("postgres")) text.append("PostgreSQL (`postgres:5432` na rede; `127.0.0.1:5432` no host) usa as variáveis DATABASE_USERNAME e DATABASE_PASSWORD.\n");
+        if (c.database().equals("h2")) text.append("H2 não cria contentor. Os dados em memória desaparecem quando a aplicação para.\n");
+        text.append("\nA aplicação na pasta do projecto corre no host e usa `localhost`. Dentro do Compose, use o perfil `docker` para usar os nomes de serviço `redis` e `postgres`.\n");
+        text.append("\nNão existe `.env` versionado. Nunca comite segredos reais.\n");
+        return text.toString();
+    }
+
+    static String applicationYml(ProjectConfig c, List<String> dependencies) {
+        String datasource = switch (c.database()) {
+            case "postgres" -> "  datasource:\n" +
+                    "    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/app_db}\n" +
+                    "    username: ${DATABASE_USERNAME:app}\n" +
+                    "    password: ${DATABASE_PASSWORD:}\n" +
+                    "  jpa:\n" +
+                    "    open-in-view: false\n" +
+                    "    hibernate:\n" +
+                    "      ddl-auto: validate\n" +
+                    "    properties:\n" +
+                    "      hibernate:\n" +
+                    "        jdbc:\n" +
+                    "          time_zone: UTC\n";
+            case "h2" -> "  datasource:\n" +
+                    "    url: ${DATABASE_URL:jdbc:h2:mem:app_db;DB_CLOSE_DELAY=-1}\n" +
+                    "    username: ${DATABASE_USERNAME:sa}\n" +
+                    "    password: ${DATABASE_PASSWORD:}\n" +
+                    "  jpa:\n" +
+                    "    open-in-view: false\n" +
+                    "    hibernate:\n" +
+                    "      ddl-auto: update\n" +
+                    "  h2:\n" +
+                    "    console:\n" +
+                    "      enabled: false\n" +
+                    "      settings:\n" +
+                    "        web-allow-others: false\n";
+            default -> "";
+        };
+        String redis = c.usesRedis()
                 ? "  data:\n    redis:\n      host: ${REDIS_HOST:localhost}\n      port: ${REDIS_PORT:6379}\n      password: ${REDIS_PASSWORD:}\n      timeout: 2s\n"
                 : "";
         return """
@@ -1493,6 +1720,7 @@ public final class JInit {
                 jinit:
                   security:
                     profile: %s
+                    rate-limit-storage: %s
 
                 security:
                   passwords:
@@ -1513,15 +1741,16 @@ public final class JInit {
                     window: ${RATE_LIMIT_WINDOW:%s}
                     ban-duration: ${RATE_LIMIT_BAN_DURATION:%s}
                     fail-open: ${RATE_LIMIT_FAIL_OPEN:%s}
-                """.formatted(c.name(), datasource, redis, c.securityProfile(), c.bcryptStrength(),
+                """.formatted(c.name(), datasource, redis, c.securityProfile(),
+                c.usesRedis() ? "redis" : c.usesInMemoryRateLimit() ? "memory" : "none", c.bcryptStrength(),
                 c.name(), c.name(), c.rateLimit(), c.rateLimitMaxRequests(), c.rateLimitWindow(),
                 c.rateLimitBanDuration(), c.rateLimitFailOpen());
     }
 
-    private static String envExample(Config c) {
-        String redis = c.rateLimit() ? "REDIS_HOST=localhost\nREDIS_PORT=6379\nREDIS_PASSWORD=GERADO_PELO_SCRIPT\n" : "";
+    static String envExample(ProjectConfig c) {
+        String redis = c.usesRedis() ? "REDIS_PORT=6379\nREDIS_PASSWORD=GERADO_PELO_SCRIPT\n" : "";
         String database = c.database().equals("postgres")
-                ? "DATABASE_URL=jdbc:postgresql://localhost:5432/app_db\nDATABASE_USERNAME=app\nDATABASE_PASSWORD=GERADO_PELO_SCRIPT\n" : "";
+                ? "DATABASE_USERNAME=app\nDATABASE_PASSWORD=GERADO_PELO_SCRIPT\n" : "";
         return """
                 # Copia para .env com: ./scripts/bootstrap-env.sh
                 APP_NAME=%s
@@ -1545,10 +1774,12 @@ public final class JInit {
                 c.rateLimitWindow(), c.rateLimitBanDuration(), c.rateLimitFailOpen(), c.name(), c.name(), database);
     }
 
-    private static String compose(Config c) {
-        String redis = c.rateLimit() ? """
+    static String compose(ProjectConfig c) {
+        if (!c.docker()) return "";
+        String redis = c.usesRedis() ? """
                   redis:
                     image: redis:7.4-alpine
+                    container_name: ${COMPOSE_PROJECT_NAME:-jinit}-redis
                     restart: unless-stopped
                     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Run scripts/bootstrap-env.sh first}"]
                     ports:
@@ -1560,10 +1791,12 @@ public final class JInit {
                       interval: 10s
                       timeout: 5s
                       retries: 5
+                      start_period: 10s
                 """ : "";
         String postgres = c.database().equals("postgres") ? """
                   postgres:
                     image: postgres:17-alpine
+                    container_name: ${COMPOSE_PROJECT_NAME:-jinit}-postgres
                     restart: unless-stopped
                     environment:
                       POSTGRES_DB: app_db
@@ -1578,10 +1811,11 @@ public final class JInit {
                       interval: 10s
                       timeout: 5s
                       retries: 5
+                      start_period: 10s
                 """ : "";
         String services = redis.isEmpty() && postgres.isEmpty() ? "services: {}\n" : "services:\n" + redis + postgres;
         List<String> volumeNames = new ArrayList<>();
-        if (c.rateLimit()) volumeNames.add("  redis_data:");
+        if (c.usesRedis()) volumeNames.add("  redis_data:");
         if (c.database().equals("postgres")) volumeNames.add("  postgres_data:");
         String volumes = volumeNames.isEmpty() ? "" : "\nvolumes:\n" + String.join("\n", volumeNames) + "\n";
         return services + volumes;
@@ -1599,8 +1833,8 @@ public final class JInit {
             .DS_Store
             """; }
 
-    private static String bootstrapEnv(Config c) {
-        String redisSecret = c.rateLimit()
+    private static String bootstrapEnv(ProjectConfig c) {
+        String redisSecret = c.usesRedis()
                 ? "            redis_password=\"$(openssl rand -hex 24)\"\n            sed -i \"s|REDIS_PASSWORD=GERADO_PELO_SCRIPT|REDIS_PASSWORD=${redis_password}|\" .env\n"
                 : "";
         String dbSecret = c.database().equals("postgres")
@@ -1643,7 +1877,7 @@ public final class JInit {
             echo "Reinicia a aplicação. Remove a chave anterior apenas depois de expirar o último token assinado por ela."
             """; }
 
-    private static String agentsInstructions(Config c) { return """
+    private static String agentsInstructions(ProjectConfig c) { return """
             # AGENTS.md — Regras obrigatórias para agentes de IA
 
             Este projecto foi gerado por jinit. As regras abaixo são parte do contrato técnico do repositório.
@@ -1694,7 +1928,7 @@ public final class JInit {
             Este ficheiro é um ponto de partida. O projecto deve preencher um canal de contacto de segurança antes de produção.
             """; }
 
-    private static String securityDocs(Config c) { return """
+    private static String securityDocs(ProjectConfig c) { return """
             # Security baseline do jinit
 
             Este starter fornece controlos concretos, mas não garante segurança absoluta. A segurança final depende da lógica de negócio, deploy, frontend, identidade, permissões, dados e operação.
@@ -1749,7 +1983,7 @@ public final class JInit {
             - A configuração de CSP deve ser adaptada caso o frontend precise de scripts, fontes ou imagens externas.
             """; }
 
-    private static String manifest(Config c, List<String> deps) { return """
+    static String manifest(ProjectConfig c, List<String> deps) { return """
             {
               "generator": "jinit",
               "generatorVersion": "%s",
@@ -1757,6 +1991,7 @@ public final class JInit {
               "build": "maven",
               "architecture": "%s",
               "database": "%s",
+              "docker": %s,
               "security": "spring-security+jwt-hs512",
               "securityProfile": "%s",
               "passwordEncoder": "bcrypt",
@@ -1767,14 +2002,16 @@ public final class JInit {
               "rateLimitBanDuration": "%s",
               "rateLimitFailOpen": %s,
               "redis": %s,
+              "rateLimitStorage": "%s",
               "dependencies": [%s]
             }
-            """.formatted(VERSION, c.javaVersion(), c.architecture(), c.database(), c.securityProfile(),
+            """.formatted(Brand.VERSION, c.javaVersion(), c.architecture(), c.database(), c.docker(), c.securityProfile(),
             c.bcryptStrength(), c.rateLimit(), c.rateLimitMaxRequests(), c.rateLimitWindow(),
-            c.rateLimitBanDuration(), c.rateLimitFailOpen(), c.rateLimit(),
+            c.rateLimitBanDuration(), c.rateLimitFailOpen(), c.usesRedis(),
+            c.usesRedis() ? "redis" : c.usesInMemoryRateLimit() ? "memory" : "none",
             deps.stream().map(s -> "\"" + s + "\"").reduce((a, b) -> a + ", " + b).orElse("")); }
 
-    private static String generatedReadme(Config c) { return """
+    private static String generatedReadme(ProjectConfig c) { return """
             # %s — base gerada por jinit
 
             Este projecto foi inicializado com o Spring Initializr e recebeu uma baseline de arquitectura e segurança do jinit.

@@ -1,3 +1,36 @@
+## 0.3.0-SNAPSHOT — em desenvolvimento
+
+### Adicionado
+- Menus numerados com descrições e escolha por omissão; pergunta redundante de rate limiting removida para perfis predefinidos.
+- Modelos de perfis de segurança com storage, fail mode e requisitos de infraestrutura; validador central com estados PASS/WARNING/ERROR/CRITICAL.
+- Limitador em memória para development; Redis para standard/strict/custom.
+- Docker de primeira classe: Compose, Dockerfile, `.dockerignore`, perfil `docker` e documentação.
+- Base de dados H2 (com consola apenas em development) e H2 para testes com PostgreSQL.
+- Quatro arquitecturas com templates reais e testes (`layered`, `hexagonal`, `clean`, `modular`).
+- Cache de metadados do Initializr, catálogo por `bootVersion` epreenchimento de parâmetros oficiais.
+- `jpackage`, instalador/uninstaller Linux e workflow de release multi-OS.
+- Investigação de colisão de nome e documentação bilingue.
+
+### Corrigido (encontrado por compilação real de projectos gerados)
+- Nome da classe do filtro desactivado e ligação CORS sem argumentos.
+- `groupId` derivado de packages de segmento único.
+- Variáveis não declaradas nos testes gerados e bean duplicado na arquitectura hexagonal.
+- Segredos de teste fictícios para que o contexto Spring arranque sem `.env`.
+
+### Adicionado
+- Interface bilingue (português e inglês) com `ResourceBundle`, fallback previsível e testes de paridade de chaves.
+- Seleção de idioma no primeiro arranque, persistência por utilizador e comandos `config language` / `config set language`.
+- Precedência `--lang` → `JINIT_LANG` → preferência guardada → primeiro arranque.
+
+### Corrigido
+- Normalização consistente de entrada (`strip`) antes da validação e da aplicação de valores predefinidos.
+- Packages Java de segmento único (ex.: `lumi`) passam a ser aceites, com aviso de estilo a recomendar nomenclatura inversa.
+- Validação de packages rejeita segmentos vazios, identificadores inválidos e palavras reservadas com mensagens específicas.
+- Artefactos de build (`target/`, `dist/`, `build/`) deixam de ser versionados.
+
+### Adicionado
+- JUnit 5 para testes do gerador; `scripts/test.sh` executa build, self-test e testes JUnit.
+
 # Changelog
 
 ## 0.2.0-rc1 — 2026-12-05

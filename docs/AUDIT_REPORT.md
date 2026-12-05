@@ -31,7 +31,25 @@ The audit does **not** conclude that the generated Spring Boot application is pr
 | JINIT-012 | HIGH | Generated application build and live service behavior were not independently verifiable in the available environment. | OPEN / ENVIRONMENT LIMITATION: Maven is absent and no live Initializr download was performed. |
 | JINIT-013 | MEDIUM | No automated dependency vulnerability scanner or SBOM workflow is wired into the CLI. | OPEN / PRODUCT LIMITATION: maintenance guidance is documented, but no scanner result is claimed. |
 | JINIT-014 | MEDIUM | `doctor`/`verify` does not validate business authorization, token issuance correctness in a running service, or application vulnerabilities. | OPEN / SCOPE LIMITATION: it checks generated structure and selected Redis consistency only. |
+| JINIT-016 | HIGH | O comando relatado pelo utilizador (`Package Java: lumi` com espaços à direita) era rejeitado: a expressão exigia pelo menos um ponto e o modo não-interactivo não normalizava a entrada. | FIXED: normalização centralizada e validação por segmento; `lumi` é aceite com aviso de estilo. |
 | JINIT-015 | MEDIUM | Java versions and dependency IDs were previously hard-coded and could drift from Spring Initializr capabilities. | FIXED: fetches the Initializr v2.3 metadata and validates Java/dependency IDs before requesting a project. Live metadata retrieval was not testable in this network-restricted environment. |
+
+## Findings adicionais em 0.3.0-SNAPSHOT
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| JINIT-017 | HIGH | `groupId` derivado de package de segmento único causava excepção na geração real. | FIXED e coberto por teste de regressão. |
+| JINIT-018 | HIGH | Projecto gerado não compilava: classe `RedisRateLimitFilter` em ficheiro `DisabledRateLimitFilter.java` e chamada CORS sem argumentos. | FIXED; verificado por `mvn test` em projectos gerados. |
+| JINIT-019 | MEDIUM | Testes gerados referenciavam variáveis não declaradas e a arquitectura hexagonal criava bean duplicado. | FIXED; 6/6 testes passam em quatro arquitecturas. |
+| JINIT-020 | MEDIUM | Contexto de testes Spring falhava sem segredos JWT. | FIXED com configuração de teste fictícia, nunca usada em produção. |
+| JINIT-021 | MEDIUM | Nome `jinit` tem colisões em repositórios e executáveis; risco de marca não confirmado. | DOCUMENTADO em `docs/NAME_COLLISION_RESEARCH.md`; identidade centralizada em `io.jinit.Brand`. |
+
+## Changes implemented in 0.3.0-SNAPSHOT
+
+- Centralized input normalization (leading/trailing whitespace and blank-as-default).
+- Java package validation based on `SourceVersion` identifier/keyword rules, with precise issue codes and a style warning for single-segment packages.
+- Automated JUnit 5 regression tests for normalization and package validation.
+- Build artifacts removed from version control.
 
 ## Changes implemented in 0.2.0-rc1
 
