@@ -7,7 +7,7 @@ import java.util.List;
 
 /** Valida combinações de configuração de segurança com estados accionáveis. */
 public final class SecurityConfigValidator {
-    public enum Status { PASS, WARNING, ERROR, CRITICAL }
+    public enum Status { PASS, INFO, WARNING, ERROR, CRITICAL }
 
     public record Finding(Status status, String code, String messageKey, List<Object> arguments) {
         static Finding of(Status status, String code, String key, Object... args) {
@@ -38,6 +38,15 @@ public final class SecurityConfigValidator {
             findings.add(Finding.of(Status.WARNING, "RATE_LIMIT_LOCAL", "finding.rateLimitLocal"));
         }
 
+        if (config.authenticationEnabled() && config.database().equals("none")) {
+            findings.add(Finding.of(Status.ERROR, "AUTH_DB", "finding.authRequiresDatabase"));
+        }
+        if (config.publicRegistration()) {
+            findings.add(Finding.of(Status.WARNING, "PUBLIC_REGISTRATION", "finding.publicRegistration"));
+        }
+        if (config.passwordEncoder().equals("argon2id")) {
+            findings.add(Finding.of(Status.INFO, "ARGON2", "finding.argon2Dependency"));
+        }
         if (config.bcryptStrength() < 10 || config.bcryptStrength() > 14) {
             findings.add(Finding.of(Status.ERROR, "BCRYPT_RANGE", "finding.bcryptRange"));
         }

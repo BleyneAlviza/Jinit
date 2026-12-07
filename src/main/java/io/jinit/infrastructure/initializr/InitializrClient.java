@@ -17,6 +17,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,62 +44,107 @@ public final class InitializrClient {
     private final Path cacheFile;
     private final Duration cacheTtl;
     private final HttpClient http;
+    private final Duration metadataTimeout;
+    private final Duration downloadTimeout;
 
     public InitializrClient() {
         this(URI.create("https://start.spring.io"), defaultCacheFile(), Duration.ofHours(1));
     }
 
     public InitializrClient(URI root, Path cacheFile, Duration cacheTtl) {
+        this(root, cacheFile, cacheTtl, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15))
+                .followRedirects(HttpClient.Redirect.NORMAL).build());
+    }
+
+    /** Injection point for deterministic HTTP and timeout tests. */
+    public InitializrClient(URI root, Path cacheFile, Duration cacheTtl, HttpClient http) {
+        this(root, cacheFile, cacheTtl, http, Duration.ofSeconds(30), Duration.ofSeconds(90));
+    }
+
+    public InitializrClient(URI root, Path cacheFile, Duration cacheTtl, HttpClient http,
+                            Duration metadataTimeout, Duration downloadTimeout) {
         this.root = root.toString().endsWith("/") ? root : URI.create(root + "/");
         this.cacheFile = cacheFile;
         this.cacheTtl = cacheTtl;
-        this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15))
-                .followRedirects(HttpClient.Redirect.NORMAL).build();
+        this.http = http;
+        this.metadataTimeout = metadataTimeout;
+        this.downloadTimeout = downloadTimeout;
     }
 
     /** Obtém metadados da API oficial; usa o catálogo em cache apenas se o serviço estiver indisponível. */
     public Metadata fetch() throws IOException, InterruptedException {
         try {
-            String json = get(root.resolve("metadata/client"), MEDIA_TYPE, Duration.ofSeconds(30), MAX_METADATA_BYTES);
+            String json = get(root.resolve("metadata/client"), MEDIA_TYPE, metadataTimeout, MAX_METADATA_BYTES);
             Metadata metadata = parseMetadata(json);
-            saveCache(metadata);
+            try {
+                saveCache(metadata);
+            } catch (IOException ignored) {
+                // A read-only or full cache directory must not prevent a valid generation.
+            }
             return metadata;
         } catch (IOException | InterruptedException failure) {
+            if (failure instanceof InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw interrupted;
+            }
             Metadata cached = loadCache();
             if (cached != null) return new Metadata(cached.javaVersions(), cached.dependencyIds(), cached.bootVersions(),
                     cached.defaultJavaVersion(), cached.defaultBootVersion(), true);
-            throw new IOException("Não foi possível consultar os metadados do Spring Initializr e não existe cache válido.", failure);
+            throw new IOException("Não foi possível consultar os metadados do Spring Initializr e não existe cache válido: "
+                    + failure.getMessage(), failure);
         }
     }
 
     /** Catálogo de dependências válido para a versão Spring Boot seleccionada. */
     public Set<String> dependencies(Metadata metadata) throws IOException, InterruptedException {
-        String boot = metadata.defaultBootVersion();
+        return dependencies(metadata, metadata.defaultBootVersion());
+    }
+
+    public Set<String> dependencies(Metadata metadata, String bootVersion) throws IOException, InterruptedException {
+        if (!metadata.bootVersions().contains(bootVersion)) {
+            throw new IOException("Spring Boot " + bootVersion + " não está disponível no Spring Initializr.");
+        }
+        String boot = bootVersion;
         try {
             URI uri = URI.create(root.resolve("dependencies") + "?bootVersion=" + encode(boot));
-            String json = get(uri, MEDIA_TYPE, Duration.ofSeconds(30), MAX_METADATA_BYTES);
+            String json = get(uri, MEDIA_TYPE, metadataTimeout, MAX_METADATA_BYTES);
             Set<String> ids = parseDependencies(json);
             if (!ids.isEmpty()) return Set.copyOf(ids);
-        } catch (IOException | InterruptedException ignored) {
-            // fallback controlado para o catálogo dos metadados gerais
+        } catch (IOException | InterruptedException failure) {
+            if (!bootVersion.equals(metadata.defaultBootVersion())) {
+                if (failure instanceof InterruptedException interrupted) throw interrupted;
+                throw new IOException("Não foi possível validar as dependências para Spring Boot " + bootVersion + ".", failure);
+            }
+            // Para a versão predefinida, o catálogo geral vem do mesmo metadata/client.
         }
         return metadata.dependencyIds();
     }
 
     public static void validate(Metadata metadata, String javaVersion, List<String> dependencies, Set<String> catalog) throws IOException {
+        validate(metadata, javaVersion, metadata.defaultBootVersion(), dependencies, catalog);
+    }
+
+    public static void validate(Metadata metadata, String javaVersion, String bootVersion,
+                                List<String> dependencies, Set<String> catalog) throws IOException {
         if (!metadata.javaVersions().contains(javaVersion)) {
             throw new IOException("Java " + javaVersion + " não está disponível no Spring Initializr. Versões: "
                     + String.join(", ", metadata.javaVersions()));
         }
+        if (!metadata.bootVersions().contains(bootVersion)) {
+            throw new IOException("Spring Boot " + bootVersion + " não está disponível. Versões: "
+                    + String.join(", ", metadata.bootVersions()));
+        }
         List<String> missing = dependencies.stream().filter(dependency -> !catalog.contains(dependency)).toList();
         if (!missing.isEmpty()) throw new IOException("Dependências indisponíveis para Spring Boot "
-                + metadata.defaultBootVersion() + ": " + String.join(", ", missing));
+                + bootVersion + ": " + String.join(", ", missing));
     }
 
     /** Descarrega um ZIP completo com todos os parâmetros suportados pela API oficial. */
     public byte[] download(Map<String, String> parameters) throws IOException, InterruptedException {
         Map<String, String> params = new LinkedHashMap<>(parameters);
-        params.putIfAbsent("bootVersion", "4.2.0");
+        if (!params.containsKey("bootVersion") || params.get("bootVersion").isBlank()) {
+            throw new IOException("A versão Spring Boot deve ser obtida dos metadados do Initializr.");
+        }
         params.putIfAbsent("configurationFileFormat", "yaml");
         params.putIfAbsent("version", "0.0.1-SNAPSHOT");
         params.putIfAbsent("language", "java");
@@ -110,7 +156,7 @@ public final class InitializrClient {
             query.append(encode(key)).append('=').append(encode(value == null ? "" : value));
         });
         URI uri = URI.create(root.resolve("starter.zip") + "?" + query);
-        HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(90))
+        HttpRequest request = HttpRequest.newBuilder(uri).timeout(downloadTimeout)
                 .header("User-Agent", USER_AGENT).header("Accept", "application/zip").GET().build();
         HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
         try (InputStream body = response.body()) {
@@ -136,7 +182,8 @@ public final class InitializrClient {
             if (length > maxBytes) throw new IOException("Metadados demasiado grandes.");
             byte[] bytes = readLimited(body, maxBytes);
             if (response.statusCode() / 100 != 2)
-                throw new IOException("HTTP " + response.statusCode() + " em " + uri);
+                throw new IOException("HTTP " + response.statusCode() + " em " + uri + ": "
+                        + trim(new String(bytes, StandardCharsets.UTF_8), 300));
             return new String(bytes, StandardCharsets.UTF_8);
         }
     }
@@ -153,9 +200,12 @@ public final class InitializrClient {
         String defaultJava = jsonString(javaSection, "default");
         if (defaultJava == null || !javaVersions.contains(defaultJava)) defaultJava = highest(javaVersions);
         String defaultBoot = jsonString(bootSection, "default");
-        if (defaultBoot == null || defaultBoot.isBlank()) defaultBoot = "4.2.0";
-        return new Metadata(Set.copyOf(javaVersions), Set.copyOf(dependencies),
-                bootVersions.isEmpty() ? Set.of(defaultBoot) : Set.copyOf(bootVersions),
+        if (defaultBoot == null || defaultBoot.isBlank()) {
+            throw new IOException("Metadados sem uma versão Spring Boot predefinida.");
+        }
+        if (bootVersions.isEmpty()) bootVersions = Set.of(defaultBoot);
+        if (!bootVersions.contains(defaultBoot)) throw new IOException("A versão Spring Boot predefinida não consta do catálogo.");
+        return new Metadata(Set.copyOf(javaVersions), Set.copyOf(dependencies), Set.copyOf(bootVersions),
                 defaultJava, defaultBoot, false);
     }
 
@@ -275,8 +325,64 @@ public final class InitializrClient {
         return Path.of(xdg == null || xdg.isBlank() ? Path.of(home, ".cache").toString() : xdg, "jinit", "initializr.json");
     }
 
-    /** Extracção segura: limites de entradas, tamanho total e protecção contra ZIP Slip. */
+    /**
+     * Validates the ZIP central directory before extraction. This catches duplicate entries,
+     * symbolic links, absolute paths, traversal and declared size violations that the streaming
+     * extractor alone cannot see.
+     */
+    public static void validateArchive(byte[] archive) throws IOException {
+        if (archive == null || archive.length < 22) throw new IOException("A resposta não é um ZIP válido.");
+        int eocd = findEndOfCentralDirectory(archive);
+        if (eocd < 0) throw new IOException("O ZIP não contém um directório central válido.");
+        int entries = readU16(archive, eocd + 10);
+        long centralSize = readU32(archive, eocd + 12);
+        long centralOffset = readU32(archive, eocd + 16);
+        if (entries < 1) throw new IOException("O ZIP está vazio.");
+        if (entries > MAX_ZIP_ENTRIES) throw new IOException("O ZIP excede 10.000 entradas.");
+        if (centralOffset == 0xFFFFFFFFL || centralSize == 0xFFFFFFFFL || centralOffset + centralSize > archive.length) {
+            throw new IOException("O ZIP usa ZIP64 ou tem um directório central inválido.");
+        }
+        int position = (int) centralOffset;
+        Set<String> names = new HashSet<>();
+        long total = 0;
+        for (int i = 0; i < entries; i++) {
+            if (position + 46 > archive.length || readU32(archive, position) != 0x02014b50L) {
+                throw new IOException("O directório central do ZIP está corrompido.");
+            }
+            int versionMadeBy = readU16(archive, position + 4);
+            long compressed = readU32(archive, position + 20);
+            long uncompressed = readU32(archive, position + 24);
+            int nameLength = readU16(archive, position + 28);
+            int extraLength = readU16(archive, position + 30);
+            int commentLength = readU16(archive, position + 32);
+            long externalAttributes = readU32(archive, position + 38);
+            long localOffset = readU32(archive, position + 42);
+            int next = position + 46 + nameLength + extraLength + commentLength;
+            if (nameLength < 1 || next > archive.length) throw new IOException("Entrada ZIP truncada.");
+            String name = new String(archive, position + 46, nameLength, StandardCharsets.UTF_8);
+            validateEntryName(name);
+            if (compressed == 0xFFFFFFFFL || uncompressed == 0xFFFFFFFFL || localOffset == 0xFFFFFFFFL) {
+                throw new IOException("O ZIP usa ZIP64, que não é suportado.");
+            }
+            int hostSystem = (versionMadeBy >>> 8) & 0xFF;
+            int unixMode = (int) ((externalAttributes >>> 16) & 0xFFFF);
+            if (hostSystem == 3 && (unixMode & 0170000) == 0120000) {
+                throw new IOException("O ZIP contém um link simbólico: " + name);
+            }
+            if (!name.endsWith("/") && !names.add(name)) {
+                throw new IOException("O ZIP contém uma entrada duplicada: " + name);
+            }
+            if (uncompressed > MAX_ENTRY_BYTES) throw new IOException("Entrada ZIP demasiado grande: " + name);
+            total += uncompressed;
+            if (total > MAX_EXTRACTED_BYTES) throw new IOException("O ZIP excede o limite de extracção.");
+            position = next;
+        }
+        if (position > centralOffset + centralSize) throw new IOException("O directório central do ZIP é inconsistente.");
+    }
+
+    /** Extracção segura: valida o directório central e impõe limites durante a escrita. */
     public static void extractSafely(byte[] archive, Path target) throws IOException {
+        validateArchive(archive);
         Path root = target.toAbsolutePath().normalize();
         long total = 0;
         int entries = 0;
@@ -285,13 +391,13 @@ public final class InitializrClient {
             while ((entry = zip.getNextEntry()) != null) {
                 if (++entries > MAX_ZIP_ENTRIES) throw new IOException("O ZIP excede 10.000 entradas.");
                 String name = entry.getName();
-                if (name == null || name.isBlank() || name.startsWith("/") || name.startsWith("\\"))
-                    throw new IOException("Entrada ZIP inválida: " + name);
+                validateEntryName(name);
                 Path output = root.resolve(name).normalize();
                 if (!output.startsWith(root)) throw new IOException("ZIP Slip detectado: " + name);
                 if (entry.isDirectory()) { Files.createDirectories(output); continue; }
-                if (entry.getSize() > MAX_ENTRY_BYTES) throw new IOException("Entrada ZIP demasiado grande.");
-                Files.createDirectories(output.getParent());
+                Path parent = output.getParent();
+                if (parent == null) throw new IOException("Entrada ZIP inválida: " + name);
+                Files.createDirectories(parent);
                 long written = 0;
                 try (var stream = Files.newOutputStream(output, java.nio.file.StandardOpenOption.CREATE_NEW,
                         java.nio.file.StandardOpenOption.WRITE)) {
@@ -306,6 +412,39 @@ public final class InitializrClient {
                 zip.closeEntry();
             }
         }
+        if (entries == 0) throw new IOException("O ZIP está vazio.");
+    }
+
+    private static void validateEntryName(String name) throws IOException {
+        if (name == null || name.isBlank() || name.indexOf('\0') >= 0 || name.indexOf('\\') >= 0
+                || name.startsWith("/") || name.startsWith("\\") || name.matches("^[A-Za-z]:.*")) {
+            throw new IOException("Entrada ZIP inválida: " + name);
+        }
+        for (String part : name.split("/")) {
+            if (part.equals("..")) throw new IOException("ZIP Slip detectado: " + name);
+        }
+    }
+
+    private static int findEndOfCentralDirectory(byte[] archive) {
+        int minimum = Math.max(0, archive.length - 65_557);
+        for (int i = archive.length - 22; i >= minimum; i--) {
+            if (readU32(archive, i) == 0x06054b50L) {
+                int commentLength = readU16(archive, i + 20);
+                if (i + 22 + commentLength <= archive.length) return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int readU16(byte[] bytes, int offset) {
+        if (offset < 0 || offset + 2 > bytes.length) return -1;
+        return (bytes[offset] & 0xFF) | ((bytes[offset + 1] & 0xFF) << 8);
+    }
+
+    private static long readU32(byte[] bytes, int offset) {
+        if (offset < 0 || offset + 4 > bytes.length) return -1L;
+        return (bytes[offset] & 0xFFL) | ((bytes[offset + 1] & 0xFFL) << 8)
+                | ((bytes[offset + 2] & 0xFFL) << 16) | ((bytes[offset + 3] & 0xFFL) << 24);
     }
 
     public static byte[] readLimited(InputStream input, int maxBytes) throws IOException {

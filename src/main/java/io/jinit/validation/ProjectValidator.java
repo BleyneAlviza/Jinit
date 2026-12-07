@@ -1,0 +1,172 @@
+package io.jinit.validation;
+
+import io.jinit.domain.ProjectConfig;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+
+/** Structural validation of Initializr output and of the final generated project. */
+public final class ProjectValidator {
+    private ProjectValidator() {}
+
+    public static void validateInitializrArchive(Path root) throws IOException {
+        requireFile(root, "pom.xml");
+        requireFile(root, "mvnw");
+        requireDirectory(root, "src/main/java");
+        requireDirectory(root, "src/main/resources");
+        parsePom(root.resolve("pom.xml"));
+    }
+
+    public static void validateGenerated(ProjectConfig config, Path root) throws IOException {
+        requireFile(root, "pom.xml");
+        requireFile(root, "jinit-manifest.json");
+        requireFile(root, "README.md");
+        requireFile(root, "HELP.md");
+        requireFile(root, "SECURITY.md");
+        requireFile(root, "AGENTS.md");
+        requireFile(root, ".gitignore");
+        requireFile(root, ".env.example");
+        requireFile(root, "scripts/bootstrap-env.sh");
+        requireFile(root, "scripts/rotate-jwt-keys.sh");
+        requireDirectory(root, "src/main/java");
+        requireDirectory(root, "src/test/java");
+        requireFile(root, "src/main/resources/application.yml");
+        requireFile(root, "src/test/resources/application.yml");
+        if (Files.exists(root.resolve(".env"))) throw new IOException("O projecto gerado contém um .env inseguro.");
+        if (Files.exists(root.resolve("src/main/resources/application.yaml"))) {
+            throw new IOException("application.yaml duplicado; application.yml é a configuração gerida.");
+        }
+        Document pom = parsePom(root.resolve("pom.xml"));
+        assertPom(pom, config);
+        Path javaRoot = root.resolve("src/main/java").resolve(config.packageName().replace('.', '/'));
+        requireDirectory(javaRoot, "");
+        requireFile(javaRoot.resolve("config/security/SecurityConfig.java"), "");
+        if (config.authenticationEnabled()) requireFile(javaRoot.resolve(layoutPath(config)), "");
+        if (config.docker()) {
+            requireFile(root, "compose.yaml");
+            requireFile(root, "Dockerfile");
+            requireFile(root, ".dockerignore");
+        } else {
+            if (Files.exists(root.resolve("compose.yaml"))) throw new IOException("compose.yaml gerado com Docker desactivado.");
+            if (Files.exists(root.resolve("Dockerfile"))) throw new IOException("Dockerfile gerado com Docker desactivado.");
+        }
+        assertExecutable(root.resolve("mvnw"));
+        assertExecutable(root.resolve("scripts/bootstrap-env.sh"));
+        assertExecutable(root.resolve("scripts/rotate-jwt-keys.sh"));
+        rejectSymlinks(root);
+    }
+
+    private static String layoutPath(ProjectConfig config) {
+        return switch (config.architecture()) {
+            case "hexagonal", "clean" -> "application/service/AuthService.java";
+            case "modular" -> "modules/authentication/service/AuthService.java";
+            default -> "modules/auth/service/AuthService.java";
+        };
+    }
+
+    private static void assertPom(Document pom, ProjectConfig config) throws IOException {
+        Element project = pom.getDocumentElement();
+        if (project == null || !"project".equals(project.getTagName())) throw new IOException("POM inválido.");
+        Element parent = child(project, "parent");
+        if (parent == null || !"spring-boot-starter-parent".equals(text(parent, "artifactId"))) {
+            throw new IOException("O POM não usa o Spring Boot starter parent.");
+        }
+        String boot = text(parent, "version");
+        if (!config.springBootVersion().equals(boot)) {
+            throw new IOException("Spring Boot no POM (" + boot + ") difere da selecção (" + config.springBootVersion() + ").");
+        }
+        String artifact = text(project, "artifactId");
+        String expected = config.name().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        if (!expected.equals(artifact)) throw new IOException("artifactId inesperado: " + artifact);
+        String group = text(project, "groupId");
+        if (group == null || group.isBlank()) throw new IOException("O POM não declara groupId.");
+        Element properties = child(project, "properties");
+        if (properties == null || !config.javaVersion().equals(text(properties, "java.version"))) {
+            throw new IOException("java.version no POM difere da selecção.");
+        }
+        List<String> dependencies = new ArrayList<>();
+        Element deps = child(project, "dependencies");
+        if (deps != null) {
+            for (Node node = deps.getFirstChild(); node != null; node = node.getNextSibling()) {
+                if (node instanceof Element element && "dependency".equals(element.getTagName())) {
+                    dependencies.add(text(element, "artifactId"));
+                }
+            }
+        }
+        if (config.database().equals("postgres") && !dependencies.contains("postgresql")) {
+            throw new IOException("O POM não contém o driver PostgreSQL.");
+        }
+        if (config.database().equals("h2") && !dependencies.contains("h2")) {
+            throw new IOException("O POM não contém o driver H2.");
+        }
+        if (config.authenticationEnabled() && !dependencies.contains("spring-boot-starter-data-jpa")) {
+            throw new IOException("O POM não contém JPA exigido pela autenticação.");
+        }
+    }
+
+    private static Document parsePom(Path pom) throws IOException {
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            factory.setExpandEntityReferences(false);
+            return factory.newDocumentBuilder().parse(pom.toFile());
+        } catch (Exception ex) {
+            throw new IOException("pom.xml não é XML válido.", ex);
+        }
+    }
+
+    private static Element child(Element parent, String name) {
+        NodeList nodes = parent.getChildNodes();
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Node node = nodes.item(i);
+            if (node instanceof Element element && name.equals(element.getTagName())) return element;
+        }
+        return null;
+    }
+
+    private static String text(Element parent, String name) {
+        Element child = child(parent, name);
+        return child == null ? "" : child.getTextContent().strip();
+    }
+
+    private static void requireFile(Path root, String relative) throws IOException {
+        Path file = relative.isBlank() ? root : root.resolve(relative);
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Ficheiro obrigatório ausente: " + relative);
+        if (Files.size(file) == 0) throw new IOException("Ficheiro obrigatório vazio: " + relative);
+    }
+
+    private static void requireDirectory(Path root, String relative) throws IOException {
+        Path directory = relative.isBlank() ? root : root.resolve(relative);
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Directório obrigatório ausente: " + relative);
+    }
+
+    private static void assertExecutable(Path file) throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return;
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return;
+        if (!Files.isExecutable(file)) {
+            throw new IOException("Permissão de execução ausente: " + file.getFileName() + " (execute 'jinit doctor --fix .').");
+        }
+    }
+
+    private static void rejectSymlinks(Path root) throws IOException {
+        try (var paths = Files.walk(root)) {
+            for (Path path : paths.toList()) {
+                if (Files.isSymbolicLink(path)) throw new IOException("Link simbólico inesperado no projecto: " + root.relativize(path));
+            }
+        }
+    }
+}

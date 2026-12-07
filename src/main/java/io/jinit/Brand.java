@@ -4,7 +4,7 @@ package io.jinit;
 public final class Brand {
     public static final String NAME = "jinit";
     public static final String COMMAND = "jinit";
-    public static final String VERSION = "0.3.0-SNAPSHOT";
+    public static final String VERSION = "0.5.0-SNAPSHOT";
 
     private Brand() {}
 }
