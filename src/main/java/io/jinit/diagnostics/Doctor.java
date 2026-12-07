@@ -69,9 +69,6 @@ public final class Doctor {
         if (compilerMajor > 0 && targetJava > 0 && compilerMajor < targetJava) {
             results.add(new Result(Status.ERROR, "JAVA_TARGET", "diag.javaTargetTooNew",
                     "project=" + targetJava + ", compiler=" + compilerMajor));
-        } else if (compilerMajor > 0 && targetJava > 0) {
-            results.add(new Result(Status.PASS, "JAVA_TARGET", "diag.javaTargetOk",
-                    "project=" + targetJava + ", compiler=" + compilerMajor));
         }
 
         results.add(tool("MAVEN", "diag.maven", "mvn", "--version", "mvn"));
