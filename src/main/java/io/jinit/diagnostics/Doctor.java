@@ -47,7 +47,8 @@ public final class Doctor {
         }
 
         String javacVersion = firstLine(stripAnsi(run(List.of("javac", "-version"))));
-        results.add(new Result(javacVersion.isBlank() ? Status.ERROR : Status.PASS, "JAVAC",
+        int compilerMajor = parseToolMajor(javacVersion);
+        results.add(new Result(compilerMajor < 21 ? Status.ERROR : Status.PASS, "JAVAC",
                 "diag.javac", javacVersion.isBlank() ? "não encontrado" : javacVersion));
 
         Path root = project.toAbsolutePath().normalize();
@@ -65,9 +66,12 @@ public final class Doctor {
 
         String content = read(manifest);
         int targetJava = toInt(manifestValue(content, "javaVersion"), 0);
-        if (runningMajor > 0 && targetJava > 0 && runningMajor < targetJava) {
+        if (compilerMajor > 0 && targetJava > 0 && compilerMajor < targetJava) {
             results.add(new Result(Status.ERROR, "JAVA_TARGET", "diag.javaTargetTooNew",
-                    "project=" + targetJava + ", runtime=" + runningMajor));
+                    "project=" + targetJava + ", compiler=" + compilerMajor));
+        } else if (compilerMajor > 0 && targetJava > 0) {
+            results.add(new Result(Status.PASS, "JAVA_TARGET", "diag.javaTargetOk",
+                    "project=" + targetJava + ", compiler=" + compilerMajor));
         }
 
         results.add(tool("MAVEN", "diag.maven", "mvn", "--version", "mvn"));
@@ -238,9 +242,10 @@ public final class Doctor {
         }
         String version = firstLine(stripAnsi(run(List.of("docker", "--version"))));
         if (!required) return new Result(Status.PASS, "DOCKER", "diag.dockerCli", version);
-        String info = run(List.of("docker", "info"));
-        if (info.isBlank() || info.toLowerCase(Locale.ROOT).contains("cannot connect")) {
-            return new Result(Status.ERROR, "DOCKER", "diag.dockerDaemonDown", version);
+        ProcessResult info = runResult(List.of("docker", "info"));
+        if (info.exitCode() != 0 || info.timedOut() || info.output().isBlank()) {
+            return new Result(Status.ERROR, "DOCKER", "diag.dockerDaemonDown",
+                    version + (info.output().isBlank() ? "" : "; " + firstLine(info.output())));
         }
         return new Result(Status.PASS, "DOCKER", "diag.dockerOk", version);
     }
@@ -330,21 +335,32 @@ public final class Doctor {
         catch (IOException ex) { return ""; }
     }
 
-    private static String run(List<String> command) {
+    private record ProcessResult(String output, int exitCode, boolean timedOut) {}
+
+    private static ProcessResult runResult(List<String> command) {
         try {
             Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            String output;
-            try (var stream = process.getInputStream()) {
-                output = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-            }
+            java.util.concurrent.CompletableFuture<String> output = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try (var stream = process.getInputStream()) {
+                    return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+                } catch (IOException ex) {
+                    return "";
+                }
+            });
             if (!process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)) {
                 process.destroyForcibly();
-                return "";
+                process.waitFor(1, java.util.concurrent.TimeUnit.SECONDS);
+                return new ProcessResult(output.get(1, java.util.concurrent.TimeUnit.SECONDS).strip(), -1, true);
             }
-            return output.strip();
+            return new ProcessResult(output.get(1, java.util.concurrent.TimeUnit.SECONDS).strip(),
+                    process.exitValue(), false);
         } catch (Exception ex) {
-            return "";
+            return new ProcessResult("", -1, false);
         }
+    }
+
+    private static String run(List<String> command) {
+        return runResult(command).output();
     }
 
     private static String commandPath(String command) {
@@ -361,6 +377,13 @@ public final class Doctor {
     private static int parseMajor(String version) {
         String major = version.split("\\.")[0];
         return toInt(major, 0);
+    }
+
+    private static int parseToolMajor(String version) {
+        if (version == null || version.isBlank()) return 0;
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("(?:javac\\s+)?(\\d+)(?:\\.\\d+)*").matcher(version.strip());
+        return matcher.matches() ? toInt(matcher.group(1), 0) : 0;
     }
 
     private static int toInt(String value, int fallback) {
