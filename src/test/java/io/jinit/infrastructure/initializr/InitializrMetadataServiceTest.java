@@ -3,6 +3,7 @@ package io.jinit.infrastructure.initializr;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import org.junit.jupiter.api.Test;
@@ -16,8 +17,8 @@ class InitializrMetadataServiceTest {
         IOException javaEleven = assertThrows(IOException.class,
                 () -> InitializrMetadataService.requireCompatible("3.5.0", "11"));
 
-        assertEquals(true, javaEight.getMessage().contains("Java 17"));
-        assertEquals(true, javaEleven.getMessage().contains("Java 17"));
+        assertTrue(javaEight.getMessage().contains("Java 17"));
+        assertTrue(javaEleven.getMessage().contains("Java 17"));
     }
 
     @Test
@@ -31,7 +32,7 @@ class InitializrMetadataServiceTest {
         IOException error = assertThrows(IOException.class,
                 () -> InitializrMetadataService.requireCompatible("4.2.0", "11"));
 
-        assertEquals(true, error.getMessage().contains("Java 17"));
+        assertTrue(error.getMessage().contains("Java 17"));
     }
 
     @Test
