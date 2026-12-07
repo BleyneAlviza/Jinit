@@ -60,7 +60,7 @@ jinit doctor ./api
 jinit doctor --fix ./api
 ```
 
-`doctor` verifica o runtime Java, `JAVA_HOME`, `javac`, Maven, `mvnw`, permissões dos scripts, `.env` e respectivo segredo JWT, coerência do manifesto, perfil de segurança, Docker, Redis, PostgreSQL e portas em uso.
+`doctor` verifica o runtime do JInit, `JAVA_HOME`, o compilador `javac` face ao Java-alvo do projecto, Maven, `mvnw`, permissões dos scripts, `.env` e respectivo segredo JWT, coerência do manifesto, perfil de segurança, Docker, Redis, PostgreSQL e portas em uso. Redis só passa após resposta `PONG` (e `AUTH`, quando configurado); PostgreSQL é verificado apenas ao nível da porta TCP, sem autenticar credenciais ou consultar a base de dados.
 
 `doctor --fix` só executa reparações seguras e idempotentes: adiciona permissão de execução a `mvnw` e aos scripts gerados conhecidos e repõe `.env` com permissões `600`. Recusa caminhos fora do projecto e não segue links simbólicos. Se o diagnóstico encontrar erros bloqueantes, o comando termina com código diferente de zero mesmo depois das reparações.
 
@@ -73,7 +73,7 @@ jinit start ./api --yes
 jinit start ./api --no-docker
 ```
 
-`start` exige um projecto JInit com manifesto. Mostra o plano, pede consentimento para criar `.env` com segredos aleatórios e, quando o projecto exige serviços e o Docker está disponível, pergunta antes de executar `docker compose up -d`. Só arranca `./mvnw spring-boot:run` depois de os serviços necessários estarem acessíveis. `--dry-run` não cria ficheiros; `--yes` aceita as perguntas; `--no-docker` assume serviços externos já configurados. Se Redis/PostgreSQL estiverem em baixo, termina com código 3 e não inicia a aplicação.
+`start` exige um projecto JInit com manifesto. Mostra o plano, pede consentimento para criar `.env` com segredos aleatórios e, quando o projecto exige serviços e o Docker está disponível, pergunta antes de executar `docker compose up -d`. Depois aguarda até 60 segundos por Redis (`PING`/`PONG`) e pela porta TCP do PostgreSQL. Só arranca `./mvnw spring-boot:run` depois de os serviços passarem estes controlos. `--dry-run` não cria ficheiros; `--yes` aceita as perguntas; `--no-docker` assume serviços externos já configurados. Se Redis/PostgreSQL estiverem em baixo, termina com código 3 e não inicia a aplicação.
 
 ## Opções de autenticação
 
