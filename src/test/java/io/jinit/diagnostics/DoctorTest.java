@@ -60,7 +60,7 @@ class DoctorTest {
     @Test
     void projectTargetIsComparedWithCompilerRatherThanJinitRuntime() throws Exception {
         Assumptions.assumeTrue(System.getenv("PATH") != null);
-        Files.writeString(temp.resolve("jinit-manifest.json"), "{\\"javaVersion\\":\\"99\\"}");
+        Files.writeString(temp.resolve("jinit-manifest.json"), "{\"javaVersion\":\"99\"}");
         List<Doctor.Result> results = Doctor.check(temp);
         Doctor.Result target = results.stream()
                 .filter(result -> result.code().equals("JAVA_TARGET"))
