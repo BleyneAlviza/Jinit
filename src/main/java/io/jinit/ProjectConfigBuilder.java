@@ -360,7 +360,7 @@ final class ProjectConfigBuilder {
         }
     }
 
-    private Map<String, String> parseOptions(String[] args) {
+    Map<String, String> parseOptions(String[] args) {
         Map<String, String> result = new LinkedHashMap<>();
         for (int i = 1; i < args.length; i++) {
             String key = args[i];
