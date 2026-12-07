@@ -569,6 +569,9 @@ public final class JInit {
                         System.err.println("[jinit] " + msg.get("start.dockerFailed", Integer.toString(started)));
                         return 3;
                     }
+                    System.out.println("[start] " + msg.get("start.waitingForServices"));
+                    boolean ready = waitForRequiredServices(root, Duration.ofSeconds(60));
+                    if (!ready) System.out.println("[start] " + msg.get("start.servicesTimeout"));
                     results = Doctor.check(root);
                     printDiagnostics(results);
                 }
@@ -592,6 +595,18 @@ public final class JInit {
         int exit = runProcess(root, List.of(windows ? "mvnw.cmd" : "./mvnw", "spring-boot:run"));
         System.out.println("[start] " + msg.get("start.exit", Integer.toString(exit)));
         return exit;
+    }
+
+    private static boolean waitForRequiredServices(Path root, Duration timeout) throws InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (true) {
+            List<Doctor.Result> checks = Doctor.checkServiceReadiness(root);
+            boolean ready = checks.stream().noneMatch(result ->
+                    result.status() == Doctor.Status.ERROR || result.status() == Doctor.Status.CRITICAL);
+            if (ready) return true;
+            if (System.nanoTime() >= deadline) return false;
+            Thread.sleep(1_000);
+        }
     }
 
     private static boolean dockerComposeAvailable() {
