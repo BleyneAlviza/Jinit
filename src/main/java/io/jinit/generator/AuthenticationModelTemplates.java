@@ -1,5 +1,7 @@
 package io.jinit.generator;
 
+import io.jinit.generator.AuthenticationGenerator.Layout;
+
 import io.jinit.domain.ProjectConfig;
 
 /** Templates de geração de modelos, repositórios e DTOs. */
