@@ -51,17 +51,17 @@ public final class Doctor {
         ProcessResult javac = runResult(List.of("javac", "-version"));
         String javacVersion = firstLine(stripAnsi(javac.output()));
         int compilerMajor = javac.exitCode() == 0 && !javac.timedOut() ? parseToolMajor(javacVersion) : 0;
-        results.add(new Result(compilerMajor < 21 ? Status.ERROR : Status.PASS, "JAVAC",
-                "diag.javac", javacVersion.isBlank() ? "não encontrado" : javacVersion));
 
         Path root = project.toAbsolutePath().normalize();
         if (!Files.isDirectory(root)) {
+            results.addAll(javaCompilerChecks(compilerMajor, javacVersion, 0));
             results.add(new Result(Status.CRITICAL, "PROJECT_DIR", "diag.projectMissing", root.toString()));
             return results;
         }
 
         Path manifest = root.resolve("jinit-manifest.json");
         if (!Files.isRegularFile(manifest, LinkOption.NOFOLLOW_LINKS)) {
+            results.addAll(javaCompilerChecks(compilerMajor, javacVersion, 0));
             results.add(new Result(Status.INFO, "PROJECT", "diag.noProject", root.toString()));
             results.add(initializr());
             return results;
@@ -69,10 +69,7 @@ public final class Doctor {
 
         String content = read(manifest);
         int targetJava = toInt(manifestValue(content, "javaVersion"), 0);
-        if (compilerMajor > 0 && targetJava > 0 && compilerMajor < targetJava) {
-            results.add(new Result(Status.ERROR, "JAVA_TARGET", "diag.javaTargetTooNew",
-                    "project=" + targetJava + ", compiler=" + compilerMajor));
-        }
+        results.addAll(javaCompilerChecks(compilerMajor, javacVersion, targetJava));
 
         results.add(tool("MAVEN", "diag.maven", "mvn", "--version", "mvn"));
         results.add(wrapper(root));
@@ -86,6 +83,29 @@ public final class Doctor {
         results.add(portAvailability(root));
         results.add(initializr());
         return results;
+    }
+
+    static List<Result> javaCompilerChecks(int compilerMajor, String compilerVersion, int targetJava) {
+        List<Result> checks = new ArrayList<>();
+        boolean compilerAvailable = compilerMajor > 0;
+        String displayedVersion = compilerVersion == null || compilerVersion.isBlank()
+                ? "não encontrado" : compilerVersion;
+        checks.add(new Result(compilerAvailable ? Status.PASS : Status.WARNING, "JAVAC",
+                compilerAvailable ? "diag.javac" : "diag.javacMissing", displayedVersion));
+
+        if (targetJava > 0) {
+            if (!compilerAvailable) {
+                checks.add(new Result(Status.ERROR, "JAVA_TARGET", "diag.javaTargetCompilerMissing",
+                        Integer.toString(targetJava)));
+            } else if (compilerMajor < targetJava) {
+                checks.add(new Result(Status.ERROR, "JAVA_TARGET", "diag.javaTargetTooNew",
+                        "project=" + targetJava + ", compiler=" + compilerMajor));
+            } else {
+                checks.add(new Result(Status.PASS, "JAVA_TARGET", "diag.javaTargetCompatible",
+                        "project=" + targetJava + ", compiler=" + compilerMajor));
+            }
+        }
+        return checks;
     }
 
     public static List<Fix> safeFixes(Path project) {
