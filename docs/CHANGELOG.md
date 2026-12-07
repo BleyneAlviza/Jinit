@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.1-SNAPSHOT — estabilização e modularização
+
+### Estrutura interna
+
+- Dividido o antigo JInit.java (mais de 3.200 linhas) em fachada da CLI, construtor/validador de configuração e executor de autotestes.
+- Separadas as templates de segurança, JWT, rate limiting, documentação e ficheiros dos projectos gerados.
+- Dividido AuthenticationGenerator em templates de modelos/DTOs, fluxo de autenticação e documentação/testes gerados.
+- Mantida a API de geração usada pela CLI e pelos testes para reduzir alterações comportamentais durante a refatoração.
+
+### Diagnóstico e arranque
+
+- doctor compara o Java-alvo do projecto com o compilador javac, sem confundir o runtime empacotado do JInit com o JDK escolhido.
+- Verificações de comandos externos passam a considerar o código de saída e timeout; a execução drena a saída sem bloquear a espera pelo processo.
+- Redis só é considerado pronto após PING/PONG, com autenticação quando REDIS_PASSWORD está configurada.
+- O diagnóstico PostgreSQL identifica apenas a disponibilidade da porta TCP; não afirma validar credenciais nem permissões de base de dados.
+- start aguarda até 60 segundos pela prontidão de Redis/PostgreSQL depois de arrancar os contentores.
+- Corrigida a compatibilidade: Spring Boot 3.x e 4.x rejeitam Java inferior a 17; Boot 2.x mantém a compatibilidade mínima Java 8.
+- .env e .env.* ignorados pelo Git, mantendo .env.example versionável.
+
+### Integração contínua
+
+- Adicionado GitHub Actions para executar mvn clean verify e o build/autoteste offline do JInit em JDK 21.
+- A execução real da CI e os resultados finais desta versão ficam registados no relatório de testes após a validação da branch.
+
 ## 0.5.0-SNAPSHOT — robustez de geração, segurança testada e empacotamento verificável
 
 ### Geração e Initializr
