@@ -729,6 +729,8 @@ public final class JInit {
         return configBuilder().initializrParameters(c, dependencies, metadata);
     }
     static Map<String, String> parseOptions(String[] args) { return configBuilder().parseOptions(args); }
+    private static boolean parseBoolean(String value, String option) { return configBuilder().parseBoolean(value, option); }
+    private static Duration parseDuration(String value, String option) { return configBuilder().parseDuration(value, option); }
 
     static void applySecureBaseline(ProjectConfig c, Path root, List<String> dependencies) throws IOException {
         String pkgPath = c.packageName().replace('.', '/');
@@ -885,6 +887,15 @@ public final class JInit {
     }
     private static String trim(String value, int max) { return value.length() <= max ? value : value.substring(0, max) + "..."; }
     private static String safeMessage(Exception e) { return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
+    private static void deleteTree(Path root) throws IOException {
+        if (!Files.exists(root)) return;
+        try (var paths = Files.walk(root)) {
+            for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
+            }
+        }
+    }
+
     private static void write(Path file, String content) throws IOException {
         Files.createDirectories(file.getParent());
         Files.writeString(file, content.stripLeading(), StandardCharsets.UTF_8);
@@ -930,7 +941,7 @@ public final class JInit {
 
     private static String applicationDevYml(ProjectConfig c) { return ProjectTemplates.applicationDevYml(c); }
     static String applicationDockerYml(ProjectConfig c) { return ProjectTemplates.applicationDockerYml(c); }
-    private static String applicationTestYml(ProjectConfig c) { return ProjectTemplates.applicationTestYml(c); }
+    static String applicationTestYml(ProjectConfig c) { return ProjectTemplates.applicationTestYml(c); }
     private static String dockerfile(ProjectConfig c) { return ProjectTemplates.dockerfile(c); }
     private static String dockerignore() { return ProjectTemplates.dockerignore(); }
     private static String dockerGuide(ProjectConfig c) { return ProjectTemplates.dockerGuide(c); }
