@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.2-SNAPSHOT — compatibilidade de toolchain e instalação
+
+### Diagnóstico Java
+
+- Separada a exigência do runtime do JInit (Java 21+) da versão do compilador usada para projectos gerados.
+- `doctor` deixa de rejeitar um JDK 17 apenas por ser inferior a 21 quando o manifesto do projecto também aponta para Java 17.
+- Projectos cujo Java-alvo é superior ao `javac` disponível continuam bloqueados; ausência de compilador é reportada separadamente.
+
+### Compatibilidade e distribuição
+
+- CI passa a executar a suite Maven e o self-test offline em JDK 21 e JDK 25, mantendo o bytecode do JInit em Java 21.
+- Documentação distingue JDK para compilar, runtime Java para executar JAR e runtime incluído na distribuição Linux `jpackage`.
+- Nomes dos artefactos documentados alinhados com `0.5.2-SNAPSHOT`.
+
 ## 0.5.1-SNAPSHOT — estabilização e modularização
 
 ### Estrutura interna

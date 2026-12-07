@@ -1,6 +1,6 @@
 # jinit — Inicializador seguro de projectos Spring Boot
 
-**Versão 0.5.1-SNAPSHOT** — CLI Java que consulta o Spring Initializr e gera projectos Spring Boot com arquitectura, segurança, base de dados e Docker configuráveis.
+**Versão 0.5.2-SNAPSHOT** — CLI Java que consulta o Spring Initializr e gera projectos Spring Boot com arquitectura, segurança, base de dados e Docker configuráveis.
 
 Princípio: **Seguro por omissão. Configurável por desenho. Fácil de entender.**
 
@@ -25,7 +25,9 @@ MFA, recuperação de password, verificação de email, OAuth2/OIDC e `jinit upd
 
 ## Requisitos
 
-- Para compilar o próprio JInit: JDK 21 ou superior.
+- Para compilar o JInit a partir do código-fonte: JDK 21 ou superior.
+- Para executar um JAR pré-compilado ou a instalação no PATH: runtime Java 21 ou superior (JRE ou JDK).
+- A distribuição Linux `jpackage` inclui o seu próprio runtime; não exige Java instalado no sistema anfitrião.
 - Para gerar projectos: acesso à Internet para `start.spring.io`.
 - Para compilar o projecto gerado: o JDK seleccionado e acesso ao Maven Central.
 - Docker é opcional. Redis/PostgreSQL podem ser executados fora do Docker, se escolhidos.
@@ -110,14 +112,14 @@ O JInit torna `mvnw` executável quando extrai o Starter ZIP. Se copiares o proj
 
 O empacotamento produz exactamente dois artefactos em `dist/`:
 
-- `jinit-0.5.0-SNAPSHOT-linux.tar.gz` — launcher com runtime Java incluído para Linux;
-- `jinit-0.5.0-SNAPSHOT-source.zip` — código-fonte completo, scripts e documentação.
+- `jinit-0.5.2-SNAPSHOT-linux.tar.gz` — launcher com runtime Java incluído para Linux;
+- `jinit-0.5.2-SNAPSHOT-source.zip` — código-fonte completo, scripts e documentação.
 
 ```bash
-tar -xzf jinit-0.5.0-SNAPSHOT-linux.tar.gz
+tar -xzf jinit-0.5.2-SNAPSHOT-linux.tar.gz
 ./jinit/bin/jinit --version
 
-unzip jinit-0.5.0-SNAPSHOT-source.zip -d jinit-source
+unzip jinit-0.5.2-SNAPSHOT-source.zip -d jinit-source
 cd jinit-source
 ./scripts/build.sh
 ./scripts/package.sh

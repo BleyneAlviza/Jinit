@@ -1,6 +1,6 @@
 # jinit — secure Spring Boot project initializer
 
-**Version 0.5.1-SNAPSHOT** — a Java CLI that queries Spring Initializr and generates configurable Spring Boot projects with architecture, security, database and Docker foundations.
+**Version 0.5.2-SNAPSHOT** — a Java CLI that queries Spring Initializr and generates configurable Spring Boot projects with architecture, security, database and Docker foundations.
 
 Principle: **Secure by default. Configurable by design. Understandable and maintainable.**
 
@@ -25,7 +25,9 @@ MFA, password recovery, email verification, OAuth2/OIDC and `jinit update` are n
 
 ## Requirements
 
-- JDK 21+ to build JInit itself.
+- JDK 21+ to build JInit from source.
+- Java runtime 21+ (JRE or JDK) to run a prebuilt JAR or the PATH installation.
+- The Linux `jpackage` distribution bundles its own runtime and does not require Java on the host system.
 - Internet access to `start.spring.io` for project generation.
 - The selected JDK and Maven Central access to build generated projects.
 - Docker is optional. Redis/PostgreSQL can be external services.
@@ -110,14 +112,14 @@ JInit marks the Maven wrapper executable when extracting the Starter ZIP. If ano
 
 Packaging produces exactly two artifacts in `dist/`:
 
-- `jinit-0.5.0-SNAPSHOT-linux.tar.gz` — launcher with a bundled Java runtime for Linux;
-- `jinit-0.5.0-SNAPSHOT-source.zip` — complete source code, scripts and documentation.
+- `jinit-0.5.2-SNAPSHOT-linux.tar.gz` — launcher with a bundled Java runtime for Linux;
+- `jinit-0.5.2-SNAPSHOT-source.zip` — complete source code, scripts and documentation.
 
 ```bash
-tar -xzf jinit-0.5.0-SNAPSHOT-linux.tar.gz
+tar -xzf jinit-0.5.2-SNAPSHOT-linux.tar.gz
 ./jinit/bin/jinit --version
 
-unzip jinit-0.5.0-SNAPSHOT-source.zip -d jinit-source
+unzip jinit-0.5.2-SNAPSHOT-source.zip -d jinit-source
 cd jinit-source
 ./scripts/build.sh
 ./scripts/package.sh

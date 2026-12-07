@@ -2,7 +2,9 @@
 
 ## Requisitos
 
-- JDK 21 ou superior para compilar e executar o JInit.
+- JDK 21 ou superior para compilar o JInit a partir do código-fonte.
+- Runtime Java 21 ou superior (JRE ou JDK) para executar um JAR pré-compilado ou a instalação por utilizador.
+- A distribuição Linux criada por `jpackage` inclui um runtime próprio e não exige Java instalado no sistema anfitrião.
 - Acesso à Internet para gerar projectos através do Spring Initializr.
 - Maven 3.9+ apenas para executar a suite JUnit do próprio JInit; os projectos gerados usam o Maven Wrapper.
 - Docker é opcional e só é necessário quando o projecto gerado escolhe serviços em contentores.
@@ -42,15 +44,15 @@ O instalador coloca o launcher em `~/.local/bin/jinit` e o JAR em `~/.local/lib/
 
 | Artefacto | Conteúdo |
 |---|---|
-| `jinit-0.5.0-SNAPSHOT-linux.tar.gz` | Launcher `jinit`, JAR e runtime Java incluído para Linux |
-| `jinit-0.5.0-SNAPSHOT-source.zip` | Código-fonte, scripts, testes e documentação |
+| `jinit-0.5.2-SNAPSHOT-linux.tar.gz` | Launcher `jinit`, JAR e runtime Java incluído para Linux |
+| `jinit-0.5.2-SNAPSHOT-source.zip` | Código-fonte, scripts, testes e documentação |
 
 O tarball `jpackage` inclui o runtime da plataforma/arquitectura onde foi construído. Não é um binário universal para Windows/macOS nem um pacote Android.
 
 ### Executar a distribuição Linux
 
 ```bash
-tar -xzf jinit-0.5.0-SNAPSHOT-linux.tar.gz
+tar -xzf jinit-0.5.2-SNAPSHOT-linux.tar.gz
 ./jinit/bin/jinit --version
 ./jinit/bin/jinit --help
 ./jinit/bin/jinit self-test
@@ -61,7 +63,7 @@ O launcher extraído já tem permissão de execução. Se um processo de transfe
 ### Compilar a partir do pacote de código-fonte
 
 ```bash
-unzip jinit-0.5.0-SNAPSHOT-source.zip -d jinit-source
+unzip jinit-0.5.2-SNAPSHOT-source.zip -d jinit-source
 cd jinit-source
 ./scripts/build.sh
 ./scripts/test.sh
