@@ -1,71 +1,150 @@
 # jinit — Inicializador seguro de projectos Spring Boot
 
-**Versão 0.3.0-SNAPSHOT** — CLI Java que usa a API oficial do Spring Initializr e aplica uma baseline de arquitectura, segurança, base de dados e Docker.
+**Versão 0.5.0-SNAPSHOT** — CLI Java que consulta o Spring Initializr e gera projectos Spring Boot com arquitectura, segurança, base de dados e Docker configuráveis.
 
-Princípio: **Seguro por omissão. Configurável por desenho. Fácil de entender. Mantido continuamente.**
+Princípio: **Seguro por omissão. Configurável por desenho. Fácil de entender.**
 
-## Estado real
+## O que existe
 
 | Capacidade | Estado |
 |---|---|
-| Spring Initializr (metadados + `starter.zip`) | Implementado com cache e validação dinâmica |
-| Idiomas | Português e inglês, com preferência persistida |
-| Menus numerados | Implementados, com descrições e predefinições |
-| Arquitecturas | `layered`, `hexagonal`, `clean`, `modular` com templates e testes |
-| Perfis de segurança | `development`, `standard`, `strict`, `custom` com predefinições coerentes |
-| Limitação de taxa | Redis (standard/strict/custom) ou em memória (development) |
-| Bases de dados | PostgreSQL, H2 e nenhuma |
-| Docker | Compose, Dockerfile, `.dockerignore`, `.env.example`, perfil `docker` |
-| Verificação | `jinit doctor` / `jinit verify` com diagnóstico de ambiente |
-| Instalação Linux | `~/.local/bin`, `jpackage` e `.tar.gz` |
-| Login, registo, MFA, refresh tokens, sessões, OAuth2/OIDC | **Não implementados** — não apresentados como opção |
-| `jinit add ...` / `jinit update` | **Não implementados** |
-| Windows/macOS installers | Não construídos neste ambiente; workflow de CI preparado |
+| Spring Initializr | Metadados oficiais, catálogo de dependências por versão Boot e geração ZIP |
+| Idioma da CLI | Português e inglês, preferência persistida |
+| Idioma do projecto | Português ou inglês para README, guias e instruções geradas |
+| Gestão de Java | Detecta JDK local, lista versões, instala via SDKMAN e fixa versão por projecto |
+| Versões Spring Boot | Consulta versões suportadas e predefinição recomendada pelo Initializr |
+| Arquitecturas | Layered, Hexagonal, Clean e Modular |
+| Perfis de segurança | Development, Standard, Strict e Custom |
+| Base de dados | PostgreSQL, H2 e nenhuma |
+| Docker | Compose, Dockerfile, `.dockerignore`, `.env.example` e perfil Docker |
+| Autenticação | Registo, login, JWT, refresh-token rotativo, logout e RBAC básico |
+| Diagnóstico e arranque | `doctor`, `doctor --fix`, `verify`, `start` e `self-test` |
+| Instalação | Launcher Linux com runtime incluído, instalação no PATH e pacote de código-fonte |
+
+MFA, recuperação de password, verificação de email, OAuth2/OIDC e `jinit update` ainda não estão implementados.
 
 ## Requisitos
 
-JDK 21+, internet para `start.spring.io` e Maven Central. Docker/Redis/PostgreSQL apenas em tempo de execução, nunca necessários para gerar o projecto.
+- Para compilar o próprio JInit: JDK 21 ou superior.
+- Para gerar projectos: acesso à Internet para `start.spring.io`.
+- Para compilar o projecto gerado: o JDK seleccionado e acesso ao Maven Central.
+- Docker é opcional. Redis/PostgreSQL podem ser executados fora do Docker, se escolhidos.
+- Para instalar outras versões de Java pelo JInit, instala primeiro o SDKMAN (uma vez): <https://sdkman.io/install/>.
 
-## Instalar
+## Compilar e executar a CLI
 
 ```bash
 ./scripts/build.sh
+java -jar dist/jinit.jar --version
+java -jar dist/jinit.jar --help
+java -jar dist/jinit.jar self-test
+```
+
+Para usar globalmente no Ubuntu:
+
+```bash
 ./scripts/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 jinit --version
 ```
 
-Desinstalar: `./scripts/uninstall.sh`. Detalhes em `docs/INSTALLATION.md`.
+## Consultar versões Java e Spring Boot
 
-## Usar
+```bash
+jinit versions
+jinit java current
+jinit java list
+```
+
+`jinit versions` consulta o catálogo oficial do Spring Initializr. A recomendação Java é a versão LTS mais recente que também é suportada pelo catálogo do Initializr. O JDK já instalado é identificado separadamente; quando for compatível, será o valor predefinido do assistente para evitar uma instalação desnecessária.
+
+`jinit java list` mostra JDKs detectados e, se SDKMAN estiver instalado, o catálogo remoto de candidatos. Usa o identificador exacto do SDKMAN, por exemplo `25-tem` (confirma sempre com `jinit java list`):
+
+```bash
+jinit java install 25-tem
+jinit java pin 25-tem .
+```
+
+A instalação é por utilizador através do SDKMAN; não executa `sudo` nem substitui o Java do sistema. `pin` cria `.sdkmanrc` no projecto. Dentro da pasta do projecto, executa `sdk env` para activar o JDK fixado. O JInit não consegue alterar o ambiente do terminal pai automaticamente.
+
+## Criar um projecto
 
 ```bash
 jinit --lang pt create
-jinit --lang en create
-jinit config set language en
-jinit create --non-interactive --name Lumi --package " lumi  " \
-  --db postgres --security-profile standard --docker true --output .
-jinit doctor .
-jinit self-test
 ```
 
-O assistente pede idioma (só no primeiro arranque), nome, package, versão Java, arquitectura, base de dados, perfil de segurança e Docker. Perguntas avançadas de limitação de taxa e BCrypt só aparecem em `custom`.
+O assistente apresenta Java e Spring Boot suportados, assinala a recomendação e indica o JDK instalado. Podes escolher outra versão compatível. O idioma da interface (`--lang`) é independente do idioma da documentação gerada (`--project-language`). Pastas, packages, classes e identificadores técnicos mantêm nomes em inglês por convenção Java; não são traduzidos.
 
-## Compilar e testar
+Exemplo não interactivo:
 
 ```bash
-./scripts/test.sh          # build + self-test + JUnit
-./scripts/package.sh       # imagem jpackage + tarball + SHA-256
+jinit --lang pt create --non-interactive --name api \
+  --package ao.demo.api --java 21 --spring-boot 4.2.0 \
+  --project-language pt --architecture modular --db h2 \
+  --docker false --security-profile development --authentication jwt
 ```
+
+Confirma a versão Spring Boot disponível em `jinit versions`; não assumes que a versão do exemplo continuará a ser a predefinição no futuro.
+
+## Validar e arrancar
+
+```bash
+jinit doctor ./api
+jinit doctor --fix ./api
+jinit start ./api --dry-run
+jinit start ./api --yes
+```
+
+`doctor` verifica o JDK, `mvnw`, permissões dos scripts, `.env`, coerência do manifesto, perfil de segurança, Docker/Redis/PostgreSQL e portas. `doctor --fix` aplica apenas reparações seguras: torna scripts conhecidos executáveis e repõe `.env` com permissões `600`; não segue symlinks nem altera ficheiros fora do projecto.
+
+`start` valida o projecto, cria `.env` com consentimento, arranca `docker compose up -d` quando os serviços são necessários e só depois executa `./mvnw spring-boot:run`. Usa `--dry-run` para ver o plano sem alterar nada e `--no-docker` quando os serviços externos já estiverem disponíveis.
+
+```bash
+./scripts/test.sh
+./scripts/package.sh
+```
+
+O JInit torna `mvnw` executável quando extrai o Starter ZIP. Se copiares o projecto por um meio que perca permissões Unix, executa `chmod +x mvnw scripts/*.sh` uma vez.
+
+## Pacotes de distribuição
+
+O empacotamento produz exactamente dois artefactos em `dist/`:
+
+- `jinit-0.5.0-SNAPSHOT-linux.tar.gz` — launcher com runtime Java incluído para Linux;
+- `jinit-0.5.0-SNAPSHOT-source.zip` — código-fonte completo, scripts e documentação.
+
+```bash
+tar -xzf jinit-0.5.0-SNAPSHOT-linux.tar.gz
+./jinit/bin/jinit --version
+
+unzip jinit-0.5.0-SNAPSHOT-source.zip -d jinit-source
+cd jinit-source
+./scripts/build.sh
+./scripts/package.sh
+```
+
+O script de empacotamento verifica a extracção dos dois arquivos, a permissão de execução dos scripts, a presença dos ficheiros essenciais e a ausência de `.env`; aborta se alguma verificação falhar. O pacote de código-fonte também foi extraído e reconstruído com `scripts/build.sh` durante a validação.
+
+## Estado de validação
+
+- Suite JUnit do JInit: **95 testes, 0 falhas, 0 erros, 0 ignorados** (`mvn clean test`).
+- Self-test offline: **63 verificações** (`scripts/build.sh`).
+- Aplicações geradas: `auth-demo` (layered, `./mvnw verify`) e `auth-hex` (hexagonal, `./mvnw test`), Java 21, Spring Boot 4.2.0, H2 e JWT/BCrypt: **20 testes em cada, 40 no total, 0 falhas**, incluindo replay/concorrência de refresh tokens, RBAC, registo duplicado, JWT expirado, assinatura errada, `kid` desconhecido e `alg=none`.
+- Defeitos reproduzidos e corrigidos: JWT inválido devolvia HTTP 500 em vez de 401; registo duplicado devolvia HTTP 500 em vez de 409.
+- Docker/PostgreSQL/Redis/Testcontainers e instalação real via SDKMAN não foram executados neste ambiente e permanecem não validados. Consulta `docs/TEST_REPORT.md` para a lista completa de bloqueios.
+
+## Segurança
+
+Nunca partilhes nem comites `.env`. Usa `.env.example` como modelo e executa `./scripts/bootstrap-env.sh` para criar segredos locais. Para projectos com perfil Standard/Strict e rate limit Redis, Redis tem de estar acessível; se Docker não for gerado, configura um Redis externo.
+
+H2 em memória é adequado para desenvolvimento/testes: os dados desaparecem quando a aplicação pára. Não o trates como armazenamento de produção.
+
+## Idioma e convenções
+
+A interface da CLI pode estar em português ou inglês. A documentação do projecto gerado tem uma escolha separada. Identificadores de código (`config`, `modules`, `authentication`, nomes de classes e packages) ficam em inglês para consistência com ecossistema Java/Spring e ferramentas de build. O idioma não altera os nomes técnicos.
 
 ## Documentação
 
-- `docs/CLI_GUIDE.md`, `docs/I18N.md`
-- `docs/SECURITY_PROFILES.md`, `docs/SECURITY_CONFIGURATION.md`
-- `docs/DOCKER_GUIDE.md`, `docs/DATABASE_GUIDE.md`, `docs/INITIALIZR_API.md`
-- `docs/ARCHITECTURE.md`, `docs/AUDIT_REPORT.md`, `docs/TEST_REPORT.md`
-- `docs/NAME_COLLISION_RESEARCH.md` (sem autorização legal)
+Consulta `docs/CLI_GUIDE.md`, `docs/INITIALIZR_API.md`, `docs/INSTALLATION.md`, `docs/TOOLCHAIN.md`, `docs/I18N.md`, `docs/AUTHENTICATION.md`, `docs/SECURITY_CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/TEST_REPORT.md` e `docs/AUDIT_REPORT.md`.
 
-## Licença
-
-MIT. O projecto gerado fica sujeito às licenças das suas dependências.
+Licença MIT. As aplicações geradas permanecem sujeitas às licenças das respectivas dependências.

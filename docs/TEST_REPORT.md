@@ -1,53 +1,151 @@
-# Relatório de testes — jinit 0.3.0-SNAPSHOT
+# Relatório de testes — JInit 0.5.0-SNAPSHOT
 
-**Data:** 2026-12-05
-**Ambiente:** OpenJDK 21.0.12.1, Apache Maven 3.8.7, Docker CLI disponível, jpackage disponível, acesso a `start.spring.io` e Maven Central.
+Este relatório regista apenas operações efectivamente executadas no ambiente de construção, em 2026-12-07. Resultados bloqueados ou não executados estão identificados como tal; não foram inferidos nem apresentados como aprovados.
 
-## Executados com sucesso
+## Ambiente
 
-| Teste | Comando | Resultado |
+- OpenJDK/JDK 21.0.12.1.
+- Apache Maven 3.8.7.
+- `javac`, `jar`, `jpackage`, `tar`, `zip` e `unzip` disponíveis.
+- Acesso ao Spring Initializr e ao Maven Central durante a geração e os testes.
+- Docker CLI 29.1.3 detectado; o daemon não foi exercitado.
+- SDKMAN não instalado.
+- Projectos descartáveis: `/tmp/jinit-validation/auth-demo` (layered) e `/tmp/jinit-validation/auth-hex` (hexagonal).
+
+## Suite JUnit do JInit
+
+Comando: `mvn clean test`
+Resultado: **95 testes, 0 falhas, 0 erros, 0 ignorados**, código de saída 0.
+
+| Classe de teste | Testes | Resultado |
+|---|---:|---|
+| `InitializrClientTest` | 14 | PASS |
+| `JavaPackageValidatorTest` | 22 | PASS |
+| `GenerationTest` | 9 | PASS |
+| `CliContractTest` | 6 | PASS |
+| `AuthenticationConfigTest` | 5 | PASS |
+| `GeneratedScriptsTest` | 5 | PASS |
+| `AuthenticationGeneratorTest` | 5 | PASS |
+| `MenuTest` | 4 | PASS |
+| `ArchitectureGeneratorTest` | 4 | PASS |
+| `LocalizationTest` | 4 | PASS |
+| `InputNormalizerTest` | 4 | PASS |
+| `SecurityConfigValidatorTest` | 4 | PASS |
+| `DoctorTest` | 3 | PASS |
+| `SecurityProfileTest` | 2 | PASS |
+| `UserPreferencesTest` | 2 | PASS |
+| `PackagingContractTest` | 2 | PASS |
+| **Total** | **95** | **PASS** |
+
+Cobertura relevante da suite:
+
+- HTTP 400/401/403/404/429/500/502/503, timeout e recusa de ligação do Initializr.
+- Metadados malformados, cache ilegível/falha de escrita e fallback explícito.
+- ZIP vazio, truncado, sobredimensionado, com duplicados, symlink, path traversal, ZIP64 inconsistente e nomes inseguros.
+- Contratos reais da CLI: `--version`, `--help`, comandos/opções desconhecidos, opções duplicadas, validação pré-rede, `start` fora de projecto, persistência de idioma.
+- Scripts gerados: bootstrap idempotente, `.env` modo `600`, geração de segredos, rotação de chaves, ZIP do projecto sem `.env`/build, README sem `chmod` redundante.
+- `doctor --fix`: reparação de permissões, idempotência, recusa fora do projecto, projecto desconhecido sem reparações.
+- Empacotamento: exactamente dois arquivos, scripts executáveis, extracção limpa, ausência de ficheiro de checksums separado.
+
+## Self-test offline
+
+Comando: `./scripts/build.sh`
+Resultado: **63 verificações passaram**, código de saída 0.
+
+Inclui geração de projectos sintéticos, verificação de `doctor`, scripts de ambiente, rotação de chaves, configuração de autenticação, mensagens `MessageFormat`, idioma da documentação, permissões e novos guardas contra regressões de JWT/autenticação.
+
+## Aplicação Spring Boot gerada
+
+Projecto `auth-demo`:
+
+- Java 21, Spring Boot 4.2.0, arquitectura layered.
+- H2 em memória, JWT HS512, BCrypt strength 12, login por email, registo público.
+- Perfil standard com rate limit Redis desactivado apenas no perfil de teste.
+- 20 testes gerados.
+
+Comando: `./mvnw verify`
+Resultado: **20 testes, 0 falhas, 0 erros, 0 ignorados**, código de saída 0. O `verify` inclui compilação, testes e empacotamento.
+
+| Classe de teste gerada | Testes | Resultado |
+|---|---:|---|
+| `AuthFlowTest` | 6 | PASS |
+| `AuthApiAuthorizationTest` | 4 | PASS |
+| `JwtNegativeCasesTest` | 4 | PASS |
+| `SecurityBaselineStructureTest` | 4 | PASS |
+| `AuthDemoApplicationTests` | 1 | PASS |
+| `JwtKeyRotationTest` | 1 | PASS |
+| **Total** | **20** | **PASS** |
+
+### Segunda aplicação: hexagonal
+
+Para validar a correcção de packages entre arquitecturas, foi gerado `auth-hex` com arquitectura hexagonal, Java 21, Spring Boot 4.2.0, H2 e JWT/BCrypt. Comando: `./mvnw test`. Resultado: **20 testes, 0 falhas, 0 erros, 0 ignorados**, código de saída 0. O teste `JwtNegativeCasesTest` foi colocado em `config.security`, onde vivem as classes JWT, e não no package específico da arquitectura.
+
+Cenários exercitados nas aplicações reais:
+
+- Registo, login, refresh rotativo, detecção de replay, logout e revogação.
+- Duas tentativas concorrentes de refresh: apenas uma cria sucessor válido.
+- Logout de um utilizador não revoga o refresh token de outro.
+- Conta desactivada não renova tokens; credenciais inválidas são rejeitadas.
+- Password armazenada com o encoder configurado, nunca em texto simples.
+- RBAC: anónimo recebe 401; utilizador comum recebe 403 em `/api/admin/**`; admin recebe 200.
+- Registo público com `roles` no corpo é rejeitado com 400.
+- Registo duplicado é rejeitado com 409.
+- JWT válido é aceite; JWT malformado, `alg=none`, `kid` desconhecido, assinatura errada, expirado, issuer errado e audience errada recebem 401.
+- Rotação de chaves: token assinado com a chave anterior continua válido durante a janela; novos tokens usam a chave actual.
+
+## Defeitos reproduzidos e corrigidos
+
+### 1. JWT inválido devolvia HTTP 500
+
+Teste que reproduziu: `JwtNegativeCasesTest.malformedAndAlgorithmNoneTokensAreRejected`.
+Evidência: `AuthenticationServiceException` originada em `JwtAuthenticationProvider.getJwt`, propagada como erro 500. No Spring Security 7, `JwtException` genérica é convertida em `AuthenticationServiceException` e re-lançada; apenas `BadJwtException` produz `InvalidBearerTokenException` e 401.
+
+Correcção: `RotatingJwtDecoder` passou a lançar `BadJwtException` para todas as falhas de validação de token. Os testes de JWT malformado, `alg=none`, assinatura errada, `kid` desconhecido, expiração, issuer e audience passaram a receber 401.
+
+### 2. Registo duplicado devolvia HTTP 500
+
+Teste que reproduziu: `AuthApiAuthorizationTest.duplicateRegistrationIsRejectedWithConflict`.
+Evidência: `AuthException` era capturada pelo `GlobalExceptionHandler` genérico (`Exception`) antes do `AuthExceptionHandler`, produzindo 500 em vez de 409.
+
+Correcção: `AuthExceptionHandler` anotado com `@Order(Ordered.HIGHEST_PRECEDENCE)`. O registo duplicado passou a responder 409; os restantes erros de autenticação mantêm os estados definidos.
+
+## Empacotamento
+
+Comando: `./scripts/package.sh`
+Resultado: código de saída 0.
+
+| Artefacto | Tamanho | Verificação |
+|---|---:|---|
+| `dist/jinit-0.5.0-SNAPSHOT-linux.tar.gz` | 55 MB | Extraído; `jinit/bin/jinit --version` executado com sucesso |
+| `dist/jinit-0.5.0-SNAPSHOT-source.zip` | 165 KB | Extraído; `scripts/build.sh` reconstruiu o JAR e executou 63 self-tests |
+
+Verificações adicionais:
+
+- `dist/` contém exactamente os dois artefactos; não existe `jinit.jar`, `SHA256SUMS.txt` nem arquivos de versões anteriores.
+- Nenhum dos arquivos contém `.env`.
+- `bin/jinit`, `scripts/build.sh`, `scripts/test.sh` e `scripts/package.sh` mantêm permissão de execução no ZIP.
+- O launcher do tarball responde a `--version`.
+- O JAR reconstruído a partir do ZIP responde `jinit 0.5.0-SNAPSHOT`.
+
+## Comandos de diagnóstico executados
+
+- `jinit doctor /tmp/jinit-validation/auth-demo`: estrutura, Java, `javac`, Maven, wrapper, scripts, `.env`, manifesto, perfil, Docker CLI, porta 8080 e Initializr passaram. Terminou com código 1 apenas porque `localhost:6379` não tinha Redis externo; a mensagem distingue Redis externo de Redis gerido por Docker.
+- `jinit start /tmp/jinit-validation/auth-demo --dry-run`: mostrou o plano e terminou com código 0 sem criar ficheiros.
+- O arranque real de `auth-demo` com `spring-boot:run` não foi executado por falta de Redis externo; os testes Spring Boot usam H2 e rate limit desactivado no perfil de teste.
+
+## Bloqueios e limitações
+
+| Item | Estado | Motivo |
 |---|---|---|
-| Build do gerador | `./scripts/build.sh` (javac + JAR + self-test) | PASS |
-| Self-test offline | `java -jar dist/jinit.jar self-test` | PASS — 34 verificações |
-| Testes unitários do gerador | `mvn -q test` via `scripts/test.sh` | PASS — 58 testes JUnit (10 classes) |
-| Validação de packages e normalização | JUnit `InputNormalizerTest`, `JavaPackageValidatorTest` | PASS — 26 casos, incluindo `lumi`, ` lumi  `, `.lumi`, `ao..lumi`, palavras reservadas e Unicode |
-| Menus numerados | JUnit `MenuTest` | PASS — selecção numérica, predefinição, entrada inválida, sim/não |
-| Localização | JUnit `LocalizationTest`, `UserPreferencesTest` | PASS — paridade PT/EN, fallback, persistência sem segredos |
-| Perfis e validação de segurança | JUnit `SecurityProfileTest`, `SecurityConfigValidatorTest` | PASS — 6 casos |
-| Docker e H2 | JUnit `GenerationTest` | PASS — 7 casos (serviços, H2, Docker desactivado, rede host/container) |
-| Arquitecturas | JUnit `ArchitectureGeneratorTest` | PASS — 4 templates com ficheiros reais |
-| Initializr com servidor HTTP local | JUnit `InitializrClientTest` | PASS — 5 casos (metadados, catálogo, download, cache offline, ZIP Slip) |
-| Geração real via API oficial | `jinit --lang pt create --non-interactive --name Lumi --package " lumi  " --db postgres --security-profile standard --docker true --output ...` | PASS — projecto criado, Compose com PostgreSQL e Redis, sem pergunta extra de rate limit |
-| Geração real hexagonal/clean/modular | `jinit create --non-interactive --architecture <arch> --db h2 --security-profile development` | PASS — 3 projectos gerados |
-| Compilação e testes do projecto gerado (layered) | `mvn -f .../Lumi/pom.xml test` | PASS — 6 testes, 0 falhas |
-| Compilação e testes dos projectos gerados (hexagonal/clean/modular) | `mvn -f .../pom.xml test` | PASS — 6 testes cada, 0 falhas |
-| Instalação global isolada | `HOME=/tmp/... bash scripts/install.sh` + `jinit --version/--help` + `uninstall.sh` | PASS |
-| Packaging Linux | `./scripts/package.sh` | PASS — `dist/jinit-0.3.0-SNAPSHOT-linux.tar.gz` gerado com SHA-256 |
-| Primeiro arranque de idioma | `XDG_CONFIG_HOME` isolado, resposta `2` via stdin | PASS — preferência `en` guardada; `--lang`/`config set` sobrepostos |
+| Docker Compose, PostgreSQL, Redis e Testcontainers | NÃO EXECUTADO | Comandos Docker bloqueados pela política do ambiente; Redis externo indisponível |
+| `jinit java install` / `jinit java pin` reais | NÃO EXECUTADO | SDKMAN não instalado; apenas validação sintética e de argumentos |
+| `spring-boot:run` real de `auth-demo` | BLOQUEADO | Redis externo em falta; `doctor` termina com código 1 |
+| Arquitecturas clean e modular como aplicação compilada | NÃO EXECUTADO | Layered e hexagonal foram geradas e testadas; clean e modular têm cobertura unitária de geração |
+| Frontend/browser | NÃO APLICÁVEL | O JInit gera APIs Spring Boot, não uma UI |
+| Certificação de produção | NÃO EMITIDA | Testes locais não substituem revisão de segurança, carga, backups e infraestrutura |
 
-## Bugs reais encontrados por execução e corrigidos
+## Conclusão
 
-1. `groupId` com `substring(0, lastIndexOf('.'))` falhava para `lumi` (índice -1).
-2. Filtro desactivado gerado com nome de classe errado.
-3. `SecurityConfig` gerado chamava `corsConfigurationSource()` sem argumentos.
-4. Teste estrutural gerado referenciava variáveis `redis` e `architecture` sem declaração.
-5. Arquitectura hexagonal gerava dois beans `HealthQuery`.
-6. Contexto Spring de testes falhava por segredos JWT ausentes — passou a existir configuração de teste fictícia.
+Para o âmbito executado, a release 0.5.0-SNAPSHOT compila, passa 95 testes JUnit, 63 verificações offline e 40 testes em duas aplicações Spring Boot geradas (layered e hexagonal), incluindo cenários negativos de autenticação/autorização e concorrência de refresh tokens. Dois defeitos reais de HTTP 500 foram reproduzidos e corrigidos. O empacotamento foi verificado de ponta a ponta e deixou exactamente os dois artefactos pedidos.
 
-## Não executados
-
-| Teste | Motivo |
-|---|---|
-| Integração real com Redis/PostgreSQL em contentores | Não iniciámos `docker compose up`; a geração e os testes não dependem destes serviços |
-| `.deb` | `jpackage --type deb` não produziu pacote neste ambiente; tarball é o artefacto válido |
-| Instaladores Windows/macOS | Requerem runners nativos; apenas workflow de CI preparado |
-| DAST/SAST/pentest e avaliação ASVS completa | Fora do âmbito desta execução |
-| Busca oficial de marcas (IAPI/WIPO/EUIPO/USPTO) com resultados interpretáveis | Portais exigem fluxo interactivo; ver `docs/NAME_COLLISION_RESEARCH.md` |
-
-## Como reproduzir
-
-```bash
-./scripts/test.sh
-./jinit self-test
-./scripts/package.sh
-```
+Esta conclusão não cobre Docker/PostgreSQL/Redis reais, SDKMAN real, outras arquitecturas em runtime nem certificação de segurança para produção.

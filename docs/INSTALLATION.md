@@ -1,42 +1,82 @@
-# Instalação — jinit
+# Instalação do JInit
 
-## Linux (prioritário)
+## Requisitos
+
+- JDK 21 ou superior para compilar e executar o JInit.
+- Acesso à Internet para gerar projectos através do Spring Initializr.
+- Maven 3.9+ apenas para executar a suite JUnit do próprio JInit; os projectos gerados usam o Maven Wrapper.
+- Docker é opcional e só é necessário quando o projecto gerado escolhe serviços em contentores.
+- SDKMAN é opcional e só é necessário para `jinit java install` e `jinit java pin`.
+
+## Linux: execução a partir do código-fonte
+
+```bash
+./scripts/build.sh
+java -jar dist/jinit.jar --version
+```
+
+`scripts/build.sh` compila com `javac --release 21`, cria `dist/jinit.jar` e executa o self-test offline. Para compilar e testar tudo:
+
+```bash
+./scripts/test.sh
+```
+
+## Linux: instalação por utilizador
 
 ```bash
 ./scripts/build.sh
 ./scripts/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 jinit --version
-jinit --help
 ```
 
-O instalador copia o JAR para `~/.local/lib/jinit/jinit.jar` e cria `~/.local/bin/jinit`. Não usa `sudo`. Para outro prefixo: `JINIT_PREFIX=/opt/jinit ./scripts/install.sh`.
-
-Se `~/.local/bin` não estiver no PATH, o instalador mostra o comando `export` necessário. Adicione-o ao `~/.bashrc` para persistir.
-
-Desinstalar:
+O instalador coloca o launcher em `~/.local/bin/jinit` e o JAR em `~/.local/lib/jinit`. Adiciona `~/.local/bin` ao PATH permanentemente no perfil da shell, se necessário. Para remover:
 
 ```bash
 ./scripts/uninstall.sh
 ```
 
-## Pacote Linux
+## Distribuição empacotada
+
+`./scripts/package.sh` produz exactamente dois artefactos em `dist/`:
+
+| Artefacto | Conteúdo |
+|---|---|
+| `jinit-0.5.0-SNAPSHOT-linux.tar.gz` | Launcher `jinit`, JAR e runtime Java incluído para Linux |
+| `jinit-0.5.0-SNAPSHOT-source.zip` | Código-fonte, scripts, testes e documentação |
+
+O tarball `jpackage` inclui o runtime da plataforma/arquitectura onde foi construído. Não é um binário universal para Windows/macOS nem um pacote Android.
+
+### Executar a distribuição Linux
 
 ```bash
+tar -xzf jinit-0.5.0-SNAPSHOT-linux.tar.gz
+./jinit/bin/jinit --version
+./jinit/bin/jinit --help
+./jinit/bin/jinit self-test
+```
+
+O launcher extraído já tem permissão de execução. Se um processo de transferência perder as permissões Unix, executa `chmod +x jinit/bin/jinit`.
+
+### Compilar a partir do pacote de código-fonte
+
+```bash
+unzip jinit-0.5.0-SNAPSHOT-source.zip -d jinit-source
+cd jinit-source
+./scripts/build.sh
+./scripts/test.sh
 ./scripts/package.sh
 ```
 
-Cria `dist/jinit-<versão>-linux.tar.gz` com uma imagem `jpackage` e mostra o SHA-256. Pode também gerar `.deb` quando `dpkg-deb`/`fakeroot` estão disponíveis; falha de `.deb` não invalida o tarball.
+Os scripts `bin/jinit`, `scripts/build.sh`, `scripts/test.sh` e `scripts/package.sh` mantêm permissão de execução no ZIP. O pacote não contém `.env`, `dist/`, `build/`, `target/` nem metadados Git.
 
-## Windows e macOS
+## Verificação feita no empacotamento
 
-Não foram construídos instaladores neste ambiente. O workflow `.github/workflows/release.yml` define uma matriz por sistema operativo; cada pacote deve ser compilado no runner correspondente. Não reivindicar `.msi`, `.pkg` ou `.dmg` sem execução real.
+O script de empacotamento aborta se alguma destas condições falhar:
 
-## Verificação pós-instalação
+1. o tarball Linux não contém `jinit/bin/jinit` executável ou o launcher não responde a `--version`;
+2. o ZIP de código-fonte não contém `bin/jinit`, `scripts/build.sh` e `scripts/package.sh` executáveis;
+3. faltam `pom.xml` ou `src/main/java/io/jinit/JInit.java`;
+4. qualquer um dos arquivos contém uma entrada `.env`.
 
-```bash
-jinit --version
-jinit --help
-jinit config language
-jinit doctor .
-```
+Durante a validação de 0.5.0-SNAPSHOT, o ZIP foi ainda extraído para uma pasta temporária e reconstruído com `scripts/build.sh`, que executou as 63 verificações do self-test. Os hashes SHA-256 são impressos no final do empacotamento, mas não são distribuídos num ficheiro separado.
