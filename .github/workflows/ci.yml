@@ -36,4 +36,4 @@ jobs:
         run: ./mvnw --batch-mode --no-transfer-progress clean verify
 
       - name: Run offline self-test
-        run: java -jar target/jinit.jar self-test
+        run: java -jar target/jinit-cli-0.5.0-SNAPSHOT.jar self-test
