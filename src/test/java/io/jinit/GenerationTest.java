@@ -72,6 +72,22 @@ class GenerationTest {
     }
 
     @Test
+    void malformedJsonBodiesAreClientErrorsNotServerErrors() {
+        String handler = JInit.exceptionHandler(config("h2", "standard", true, false, false));
+        assertTrue(handler.contains("HttpMessageNotReadableException"), handler);
+        assertTrue(handler.contains("badRequest"), handler);
+        assertTrue(handler.contains("malformado"), handler);
+    }
+
+    @Test
+    void invalidJwtIsAnAuthenticationFailureNotAServerError() {
+        String decoder = JInit.jwtDecoder("ao.demo.api");
+        assertTrue(decoder.contains("new BadJwtException"), decoder);
+        assertFalse(decoder.contains("new JwtException"), decoder);
+        assertTrue(decoder.contains("catch (BadJwtException ex)"), decoder);
+    }
+
+    @Test
     void h2ConsoleIsDisabledInMainConfiguration() {
         String yaml = JInit.applicationYml(config("h2", "standard", true, true, false), List.of("h2"));
         assertTrue(yaml.contains("enabled: false"));
