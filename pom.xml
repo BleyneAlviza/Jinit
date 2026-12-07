@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.jinit</groupId>
   <artifactId>jinit-cli</artifactId>
-  <version>0.5.0-SNAPSHOT</version>
+  <version>0.5.1-SNAPSHOT</version>
   <name>jinit</name>
   <description>Secure-by-default Spring Boot project initializer</description>
   <properties>

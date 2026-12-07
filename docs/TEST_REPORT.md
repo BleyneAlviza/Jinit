@@ -1,6 +1,20 @@
-# Relatório de testes — JInit 0.5.0-SNAPSHOT
+# Relatório de testes — JInit 0.5.1-SNAPSHOT
 
-Este relatório regista apenas operações efectivamente executadas no ambiente de construção, em 2026-12-07. Resultados bloqueados ou não executados estão identificados como tal; não foram inferidos nem apresentados como aprovados.
+Este relatório separa a validação remota da versão 0.5.1 do registo histórico de testes locais de 0.5.0. Resultados bloqueados ou não executados estão identificados como tal; não foram inferidos nem apresentados como aprovados.
+
+## CI remota — versão 0.5.1-SNAPSHOT
+
+- Workflow: GitHub Actions, job **Build and test (Java 21)**.
+- Execução: [run #48](https://github.com/BleyneAlviza/Jinit/actions/runs/47771452933).
+- Commit validado: `79891dbd3953497ac97f0554dbe2b88043738e65`.
+- Ambiente: GitHub-hosted runner, Eclipse Temurin JDK 21.
+- `mvn --batch-mode --no-transfer-progress clean verify`: **101 testes, 0 falhas, 0 erros, 0 ignorados**; BUILD SUCCESS.
+- `bash scripts/build.sh`: build standalone concluído e **63 verificações offline passaram**.
+- Resultado do workflow: **SUCCESS**. As duas etapas de validação terminaram com código de saída 0.
+
+Esta execução valida a CLI, os testes unitários/contratuais e o self-test offline. Não equivale a testes end-to-end com serviços Docker reais, PostgreSQL, Redis ou SDKMAN, nem a uma certificação de segurança.
+
+## Registo histórico da validação local de 0.5.0
 
 ## Ambiente
 
@@ -12,7 +26,7 @@ Este relatório regista apenas operações efectivamente executadas no ambiente 
 - SDKMAN não instalado.
 - Projectos descartáveis: `/tmp/jinit-validation/auth-demo` (layered) e `/tmp/jinit-validation/auth-hex` (hexagonal).
 
-## Suite JUnit do JInit
+## Suite JUnit do JInit — registo local de 0.5.0
 
 Comando: `mvn clean test`
 Resultado: **95 testes, 0 falhas, 0 erros, 0 ignorados**, código de saída 0.

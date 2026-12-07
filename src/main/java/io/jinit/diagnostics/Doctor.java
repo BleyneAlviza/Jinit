@@ -1,6 +1,8 @@
 package io.jinit.diagnostics;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -46,8 +48,10 @@ public final class Doctor {
             results.add(new Result(Status.PASS, "JAVA_HOME", "diag.javaHome", javaHome));
         }
 
-        String javacVersion = firstLine(stripAnsi(run(List.of("javac", "-version"))));
-        results.add(new Result(javacVersion.isBlank() ? Status.ERROR : Status.PASS, "JAVAC",
+        ProcessResult javac = runResult(List.of("javac", "-version"));
+        String javacVersion = firstLine(stripAnsi(javac.output()));
+        int compilerMajor = javac.exitCode() == 0 && !javac.timedOut() ? parseToolMajor(javacVersion) : 0;
+        results.add(new Result(compilerMajor < 21 ? Status.ERROR : Status.PASS, "JAVAC",
                 "diag.javac", javacVersion.isBlank() ? "não encontrado" : javacVersion));
 
         Path root = project.toAbsolutePath().normalize();
@@ -65,9 +69,9 @@ public final class Doctor {
 
         String content = read(manifest);
         int targetJava = toInt(manifestValue(content, "javaVersion"), 0);
-        if (runningMajor > 0 && targetJava > 0 && runningMajor < targetJava) {
+        if (compilerMajor > 0 && targetJava > 0 && compilerMajor < targetJava) {
             results.add(new Result(Status.ERROR, "JAVA_TARGET", "diag.javaTargetTooNew",
-                    "project=" + targetJava + ", runtime=" + runningMajor));
+                    "project=" + targetJava + ", compiler=" + compilerMajor));
         }
 
         results.add(tool("MAVEN", "diag.maven", "mvn", "--version", "mvn"));
@@ -124,8 +128,6 @@ public final class Doctor {
             }
             Set<PosixFilePermission> permissions = new LinkedHashSet<>(Files.getPosixFilePermissions(file));
             permissions.add(PosixFilePermission.OWNER_EXECUTE);
-            permissions.add(PosixFilePermission.GROUP_EXECUTE);
-            permissions.add(PosixFilePermission.OTHERS_EXECUTE);
             Files.setPosixFilePermissions(file, permissions);
             if (!Files.isExecutable(file)) throw new IOException("Permissão de execução não aplicada: " + file);
         }
@@ -236,11 +238,16 @@ public final class Doctor {
         if (!dockerCli) {
             return new Result(required ? Status.ERROR : Status.INFO, "DOCKER", "diag.dockerMissing", "docker");
         }
-        String version = firstLine(stripAnsi(run(List.of("docker", "--version"))));
+        ProcessResult versionResult = runResult(List.of("docker", "--version"));
+        String version = firstLine(stripAnsi(versionResult.output()));
+        if (versionResult.exitCode() != 0 || versionResult.timedOut() || version.isBlank()) {
+            return new Result(required ? Status.ERROR : Status.WARNING, "DOCKER", "diag.dockerMissing", "docker");
+        }
         if (!required) return new Result(Status.PASS, "DOCKER", "diag.dockerCli", version);
-        String info = run(List.of("docker", "info"));
-        if (info.isBlank() || info.toLowerCase(Locale.ROOT).contains("cannot connect")) {
-            return new Result(Status.ERROR, "DOCKER", "diag.dockerDaemonDown", version);
+        ProcessResult info = runResult(List.of("docker", "info"));
+        if (info.exitCode() != 0 || info.timedOut() || info.output().isBlank()) {
+            return new Result(Status.ERROR, "DOCKER", "diag.dockerDaemonDown",
+                    version + (info.output().isBlank() ? "" : "; " + firstLine(info.output())));
         }
         return new Result(Status.PASS, "DOCKER", "diag.dockerOk", version);
     }
@@ -248,17 +255,77 @@ public final class Doctor {
     private static Result redis(Path root, String manifest) {
         boolean required = "true".equals(manifestValue(manifest, "redis"));
         if (!required) return new Result(Status.INFO, "REDIS", "diag.redisNotRequired", "");
-        String host = envValue(root.resolve(".env"), "REDIS_HOST");
-        if (host.isBlank()) host = System.getenv().getOrDefault("REDIS_HOST", "127.0.0.1");
-        int port = toInt(envValue(root.resolve(".env"), "REDIS_PORT"), 6379);
+        Path env = root.resolve(".env");
+        String host = setting(env, "REDIS_HOST", "127.0.0.1");
+        int port = toInt(setting(env, "REDIS_PORT", "6379"), 6379);
+        String username = setting(env, "REDIS_USERNAME", "");
+        String password = setting(env, "REDIS_PASSWORD", "");
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(host, port), 700);
-            return new Result(Status.PASS, "REDIS", "diag.redisOk", host + ":" + port);
+            socket.connect(new InetSocketAddress(host, port), 1_500);
+            socket.setSoTimeout(1_500);
+            if (!password.isBlank()) {
+                String[] auth = username.isBlank()
+                        ? new String[] {"AUTH", password}
+                        : new String[] {"AUTH", username, password};
+                sendRedisCommand(socket, auth);
+                String authResponse = readRedisLine(socket.getInputStream());
+                if (!authResponse.startsWith("+OK")) throw new IOException("Redis AUTH recusado.");
+            }
+            sendRedisCommand(socket, "PING");
+            String response = readRedisLine(socket.getInputStream());
+            if (!"+PONG".equals(response)) throw new IOException("Redis não respondeu PONG.");
+            return new Result(Status.PASS, "REDIS", "diag.redisPong", host + ":" + port);
         } catch (IOException ex) {
             boolean docker = "true".equals(manifestValue(manifest, "docker"));
             return new Result(Status.ERROR, "REDIS",
                     docker ? "diag.redisUnavailable" : "diag.redisUnavailableExternal", host + ":" + port);
         }
+    }
+
+    private static void sendRedisCommand(Socket socket, String... arguments) throws IOException {
+        StringBuilder command = new StringBuilder("*").append(arguments.length).append("\r\n");
+        for (String argument : arguments) {
+            byte[] value = argument.getBytes(StandardCharsets.UTF_8);
+            command.append("$").append(value.length).append("\r\n")
+                    .append(argument).append("\r\n");
+        }
+        OutputStream output = socket.getOutputStream();
+        output.write(command.toString().getBytes(StandardCharsets.UTF_8));
+        output.flush();
+    }
+
+    private static String readRedisLine(InputStream input) throws IOException {
+        java.io.ByteArrayOutputStream line = new java.io.ByteArrayOutputStream();
+        int previous = -1;
+        while (line.size() < 4_096) {
+            int current = input.read();
+            if (current < 0) throw new IOException("Ligação Redis encerrada.");
+            if (previous == '\r' && current == '\n') {
+                byte[] bytes = line.toByteArray();
+                return new String(bytes, 0, Math.max(0, bytes.length - 1), StandardCharsets.UTF_8);
+            }
+            line.write(current);
+            previous = current;
+        }
+        throw new IOException("Resposta Redis excedeu o limite.");
+    }
+
+    private static String setting(Path envFile, String key, String fallback) {
+        String value = envValue(envFile, key);
+        if (!value.isBlank()) return value;
+        value = System.getenv().getOrDefault(key, "");
+        return value.isBlank() ? fallback : value;
+    }
+
+    /** TCP handshake only: this does not validate PostgreSQL credentials or database permissions. */
+    public static List<Result> checkServiceReadiness(Path project) {
+        Path root = project.toAbsolutePath().normalize();
+        Path manifestFile = root.resolve("jinit-manifest.json");
+        if (!Files.isRegularFile(manifestFile, LinkOption.NOFOLLOW_LINKS)) {
+            return List.of(new Result(Status.ERROR, "PROJECT", "diag.noProject", root.toString()));
+        }
+        String content = read(manifestFile);
+        return List.of(redis(root, content), database(root, content));
     }
 
     private static Result database(Path root, String manifest) {
@@ -270,7 +337,7 @@ public final class Doctor {
         int port = toInt(envValue(root.resolve(".env"), "DATABASE_PORT"), 5432);
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, port), 700);
-            return new Result(Status.PASS, "DATABASE", "diag.databaseOk", host + ":" + port);
+            return new Result(Status.PASS, "DATABASE", "diag.databasePortReachable", host + ":" + port);
         } catch (IOException ex) {
             return new Result(Status.ERROR, "DATABASE", "diag.databaseUnavailable", host + ":" + port);
         }
@@ -287,9 +354,11 @@ public final class Doctor {
 
     private static Result tool(String code, String key, String command, String argument, String label) {
         if (commandPath(command).isBlank()) return new Result(Status.WARNING, code, key, "indisponível");
-        String output = stripAnsi(run(List.of(command, argument)));
+        ProcessResult result = runResult(List.of(command, argument));
+        String output = stripAnsi(result.output());
         String detail = output.lines().findFirst().orElse(label);
-        return new Result(output.isBlank() ? Status.WARNING : Status.PASS, code, key, detail);
+        boolean successful = result.exitCode() == 0 && !result.timedOut() && !output.isBlank();
+        return new Result(successful ? Status.PASS : Status.WARNING, code, key, detail);
     }
 
     private static Result initializr() {
@@ -330,26 +399,38 @@ public final class Doctor {
         catch (IOException ex) { return ""; }
     }
 
-    private static String run(List<String> command) {
+    private record ProcessResult(String output, int exitCode, boolean timedOut) {}
+
+    private static ProcessResult runResult(List<String> command) {
         try {
             Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            String output;
-            try (var stream = process.getInputStream()) {
-                output = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-            }
+            java.util.concurrent.CompletableFuture<String> output = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try (var stream = process.getInputStream()) {
+                    return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+                } catch (IOException ex) {
+                    return "";
+                }
+            });
             if (!process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)) {
                 process.destroyForcibly();
-                return "";
+                process.waitFor(1, java.util.concurrent.TimeUnit.SECONDS);
+                return new ProcessResult(output.get(1, java.util.concurrent.TimeUnit.SECONDS).strip(), -1, true);
             }
-            return output.strip();
+            return new ProcessResult(output.get(1, java.util.concurrent.TimeUnit.SECONDS).strip(),
+                    process.exitValue(), false);
         } catch (Exception ex) {
-            return "";
+            return new ProcessResult("", -1, false);
         }
+    }
+
+    private static String run(List<String> command) {
+        return runResult(command).output();
     }
 
     private static String commandPath(String command) {
         String lookup = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") ? "where" : "which";
-        return firstLine(run(List.of(lookup, command)));
+        ProcessResult result = runResult(List.of(lookup, command));
+        return result.exitCode() == 0 && !result.timedOut() ? firstLine(result.output()) : "";
     }
 
     private static String stripAnsi(String value) {
@@ -361,6 +442,13 @@ public final class Doctor {
     private static int parseMajor(String version) {
         String major = version.split("\\.")[0];
         return toInt(major, 0);
+    }
+
+    private static int parseToolMajor(String version) {
+        if (version == null || version.isBlank()) return 0;
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("(?:javac\\s+)?(\\d+)(?:\\.\\d+)*").matcher(version.strip());
+        return matcher.matches() ? toInt(matcher.group(1), 0) : 0;
     }
 
     private static int toInt(String value, int fallback) {

@@ -1,6 +1,6 @@
 # jinit — secure Spring Boot project initializer
 
-**Version 0.5.0-SNAPSHOT** — a Java CLI that queries Spring Initializr and generates configurable Spring Boot projects with architecture, security, database and Docker foundations.
+**Version 0.5.1-SNAPSHOT** — a Java CLI that queries Spring Initializr and generates configurable Spring Boot projects with architecture, security, database and Docker foundations.
 
 Principle: **Secure by default. Configurable by design. Understandable and maintainable.**
 

@@ -1,8 +1,8 @@
-# Auditoria — JInit 0.5.0-SNAPSHOT
+# Auditoria — JInit 0.5.1-SNAPSHOT
 
 ## Escopo desta revisão
 
-Esta revisão consolida a evolução de robustez de geração, diagnóstico, empacotamento e testes de autenticação de 0.5.0, mantendo as correcções de segurança de 0.4.1/0.4.2.
+Esta revisão consolida a estabilização de 0.5.1, mantendo as correcções de segurança anteriores e registando a refatoração interna, a melhoria do diagnóstico de serviços e a integração contínua.
 
 ## Melhorias 0.5.0
 
@@ -17,7 +17,18 @@ Esta revisão consolida a evolução de robustez de geração, diagnóstico, emp
 9. JWT inválido corrigido de HTTP 500 para 401 através de `BadJwtException`.
 10. Registo duplicado corrigido de HTTP 500 para 409 através de precedência do `AuthExceptionHandler`.
 11. Empacotamento limitado a um tarball Linux e um ZIP de código-fonte, com verificação de extracção, permissões e ausência de `.env`.
-12. Versão do POM, `Brand` e documentação alinhadas em `0.5.0-SNAPSHOT`.
+12. Versão do POM, `Brand` e documentação alinhadas em `0.5.0-SNAPSHOT` (histórico da versão anterior).
+
+## Melhorias e correcções 0.5.1
+
+1. Divisão do antigo JInit.java em fachada CLI, ProjectConfigBuilder e SelfTestRunner.
+2. Separação de templates de autenticação, modelos/DTOs, fluxo, documentação, JWT, rate limiting e configuração de projecto.
+3. Compatibilidade de Java corrigida para Spring Boot 3.x/4.x (mínimo 17); Boot 2.x mantém mínimo 8.
+4. Doctor compara o compilador activo com o Java-alvo e respeita exit code/timeout de processos externos.
+5. Redis validado por PING/PONG e autenticação configurada; PostgreSQL reportado explicitamente como verificação de porta TCP.
+6. start espera até 60 segundos pelos serviços requeridos depois do Compose.
+7. .env e .env.* ignorados no repositório, preservando .env.example.
+8. CI adicionada para JDK 21, Maven verify e autoteste offline.
 
 ## Correcções de segurança retidas
 
@@ -34,8 +45,8 @@ Esta revisão consolida a evolução de robustez de geração, diagnóstico, emp
 
 ## Limitações conhecidas
 
-- Docker/PostgreSQL/Redis/Testcontainers não foram executados neste ambiente; a integração real permanece por validar.
-- Apenas o perfil layered/H2/JWT/BCrypt foi compilado como aplicação gerada. As outras arquitecturas têm cobertura de geração, não de runtime completo.
+- A pipeline CI compila e testa a CLI; não substitui integração real em Docker/PostgreSQL/Redis/Testcontainers, que continua por validar. A checagem PostgreSQL em `doctor` testa apenas a porta TCP.
+- Apenas os perfis layered/H2/JWT/BCrypt e hexagonal/H2/JWT/BCrypt foram compilados como aplicações geradas. Clean e Modular têm cobertura de geração, mas continuam sem validação end-to-end completa.
 - `jinit java install`/`pin` não foram exercitados com SDKMAN real.
 - Access tokens já emitidos continuam válidos até expirarem; não existe denylist de access tokens.
 - H2 em memória é apenas para desenvolvimento/testes.
@@ -45,4 +56,4 @@ Esta revisão consolida a evolução de robustez de geração, diagnóstico, emp
 
 ## Estado
 
-A CLI 0.5.0-SNAPSHOT compila com JDK 21, passa 95 testes JUnit, 63 verificações offline e 40 testes em duas aplicações Spring Boot geradas (layered e hexagonal). O empacotamento de dois artefactos foi verificado. O projecto continua a ser uma versão de desenvolvimento para validação; não é certificação de segurança nem aprovação para produção. Consulta `TEST_REPORT.md` para evidência e bloqueios.
+A CI de 0.5.1 foi aprovada no [run #48](https://github.com/BleyneAlviza/Jinit/actions/runs/47771452933): 101 testes JUnit sem falhas/erros/ignorados e 63 verificações offline passaram em JDK 21. O histórico local de 0.5.0 registou 95 testes JUnit e 40 testes em duas aplicações Spring Boot geradas (layered e hexagonal). Docker/PostgreSQL/Redis reais, SDKMAN, validação end-to-end Clean/Modular, SAST/DAST e revisão de segurança independente permanecem fora da cobertura desta CI. O projecto continua a ser uma versão de desenvolvimento; não é certificação de segurança nem aprovação para produção. Consulta `TEST_REPORT.md` para evidência e limitações.

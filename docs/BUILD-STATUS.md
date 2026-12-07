@@ -1,22 +1,19 @@
-# Build and verification status — jinit 0.2.0-rc1
+# Build and verification status — JInit 0.5.1-SNAPSHOT
 
-## Executed in the current build environment
+## Latest verified CI
 
-- JDK 21 compilation of the CLI with `javac --release 21`.
-- Executable JAR packaging.
-- `jinit self-test`: 28 offline checks passed.
-- Template-generation tests for rate limiting enabled and disabled.
-- `doctor` structural/coherence checks against both generated temporary fixtures.
-- `bash -n` validation of generated bootstrap and JWT key-rotation scripts.
-- Validation of bounded Initializr response reading and ZIP traversal/resource limits.
-- Parser/validator tests against a mocked Spring Initializr HAL/JSON metadata document, including the HAL `_links.dependencies` relation.
-- Validation that disabled rate limiting omits Redis from dependencies, YAML, Compose and `.env.example`.
-- CLI help and version checks.
-- Manual rejection of unknown CLI options, invalid booleans, invalid failure modes and unsupported Java values before network lookup.
-- `pom.xml` XML parsing.
+- Workflow: [GitHub Actions run #48](https://github.com/BleyneAlviza/Jinit/actions/runs/47771452933).
+- Commit: `79891dbd3953497ac97f0554dbe2b88043738e65`.
+- Runtime: Eclipse Temurin JDK 21.
+- `mvn --batch-mode --no-transfer-progress clean verify`: 101 tests, 0 failures, 0 errors, 0 skipped.
+- `bash scripts/build.sh`: standalone build completed; 63 offline self-test checks passed.
+- Result: **SUCCESS**.
 
-## Not executed
+## Not covered by this CI
 
-The environment does not have Maven installed and container DNS cannot resolve `start.spring.io`. No live Spring Initializr metadata or ZIP was downloaded, so a generated Spring Boot application was not compiled or run. Redis/PostgreSQL integration tests, SAST/DAST and a complete OWASP assessment were not performed.
+- Runtime integration against a real Docker daemon, PostgreSQL or Redis.
+- SDKMAN installation/pinning against the live SDKMAN service.
+- End-to-end generated application verification for every architecture. The existing real generated-app evidence covers layered and hexagonal; Clean and Modular still need complete runtime verification.
+- SAST/DAST, independent security review, or production certification.
 
-Run `docs/TEST_REPORT.md` on a machine with network access before treating this candidate as ready for production use.
+For the full test evidence and historical local results, see [TEST_REPORT.md](TEST_REPORT.md). This CI is a development verification gate, not a security certification or production approval.

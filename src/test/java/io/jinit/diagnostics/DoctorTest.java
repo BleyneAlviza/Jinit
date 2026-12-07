@@ -58,6 +58,58 @@ class DoctorTest {
     }
 
     @Test
+    void projectTargetIsComparedWithCompilerRatherThanJinitRuntime() throws Exception {
+        Assumptions.assumeTrue(System.getenv("PATH") != null);
+        Files.writeString(temp.resolve("jinit-manifest.json"), "{\"javaVersion\":\"99\"}");
+        List<Doctor.Result> results = Doctor.check(temp);
+        Doctor.Result target = results.stream()
+                .filter(result -> result.code().equals("JAVA_TARGET"))
+                .findFirst().orElseThrow();
+        assertEquals(Doctor.Status.ERROR, target.status());
+        assertTrue(target.detail().contains("compiler="), target.detail());
+        assertFalse(target.detail().contains("runtime="), target.detail());
+    }
+
+    @Test
+    void redisReadinessRequiresARealPongResponse() throws Exception {
+        try (java.net.ServerSocket redis = new java.net.ServerSocket(0, 1,
+                java.net.InetAddress.getLoopbackAddress())) {
+            Files.writeString(temp.resolve("jinit-manifest.json"),
+                    "{\"redis\":true,\"database\":\"none\"}");
+            Files.writeString(temp.resolve(".env"), "REDIS_HOST=127.0.0.1\nREDIS_PORT="
+                    + redis.getLocalPort() + "\n");
+
+            java.util.concurrent.CompletableFuture<Void> responder =
+                    java.util.concurrent.CompletableFuture.runAsync(() -> {
+                        try (java.net.Socket client = redis.accept()) {
+                            java.io.InputStream input = client.getInputStream();
+                            int crlfCount = 0;
+                            int previous = -1;
+                            while (crlfCount < 3) {
+                                int current = input.read();
+                                if (current < 0) throw new IOException("Redis request ended early.");
+                                if (previous == '\r' && current == '\n') crlfCount++;
+                                previous = current;
+                            }
+                            client.getOutputStream().write("+PONG\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                            client.getOutputStream().flush();
+                        } catch (IOException ex) {
+                            throw new java.util.concurrent.CompletionException(ex);
+                        }
+                    });
+
+            List<Doctor.Result> results = Doctor.checkServiceReadiness(temp);
+            Doctor.Result redisResult = results.stream()
+                    .filter(result -> result.code().equals("REDIS"))
+                    .findFirst().orElseThrow();
+
+            assertEquals(Doctor.Status.PASS, redisResult.status());
+            assertEquals("diag.redisPong", redisResult.messageKey());
+            responder.get(3, java.util.concurrent.TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
     void diagnosticsDoNotPromiseToRepairUnknownProjects() {
         assertTrue(Doctor.safeFixes(temp).isEmpty());
         List<Doctor.Result> results = Doctor.check(temp);
