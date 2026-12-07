@@ -37,7 +37,7 @@ final class ProjectConfigBuilder {
             "--rate-limit-ban-duration", "--rate-limit-fail-mode", "--bcrypt-strength", "--docker", "--authentication", "--password-encoder", "--login-identifier",
             "--public-registration", "--access-token-ttl", "--refresh-token-ttl");
 
-    private record ProfileDefaults(long maxRequests, Duration window, Duration banDuration) {}
+    record ProfileDefaults(long maxRequests, Duration window, Duration banDuration) {}
 
     ProjectConfigBuilder(Messages messages) {
         this.msg = messages;
@@ -298,7 +298,7 @@ final class ProjectConfigBuilder {
                 options.getOrDefault("--project-language", msg.language().code()));
     }
 
-    private ProfileDefaults profileDefaults(String profile) {
+    ProfileDefaults profileDefaults(String profile) {
         SecurityProfile selected = SecurityProfile.fromId(profile);
         return new ProfileDefaults(selected.maxRequests(), selected.window(), selected.banDuration());
     }
@@ -317,13 +317,13 @@ final class ProjectConfigBuilder {
         return value;
     }
 
-    private boolean parseBoolean(String value, String option) {
+    boolean parseBoolean(String value, String option) {
         if (value.equalsIgnoreCase("true") || value.equalsIgnoreCase("yes") || value.equalsIgnoreCase("on") || value.equals("1")) return true;
         if (value.equalsIgnoreCase("false") || value.equalsIgnoreCase("no") || value.equalsIgnoreCase("off") || value.equals("0")) return false;
         throw new IllegalArgumentException(msg.get("error.invalidBoolean", option));
     }
 
-    private boolean parseFailOpen(String value) {
+    boolean parseFailOpen(String value) {
         if (value.equalsIgnoreCase("fail-open")) return true;
         if (value.equalsIgnoreCase("fail-closed")) return false;
         throw new IllegalArgumentException(msg.get("error.invalidFailMode"));
@@ -339,7 +339,7 @@ final class ProjectConfigBuilder {
         }
     }
 
-    private Duration parseDuration(String value, String option) {
+    Duration parseDuration(String value, String option) {
         try {
             Duration duration;
             if (value.matches("[1-9][0-9]*ms")) duration = Duration.ofMillis(Long.parseLong(value.substring(0, value.length() - 2)));
