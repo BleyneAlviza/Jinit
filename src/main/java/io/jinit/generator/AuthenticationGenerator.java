@@ -57,4 +57,16 @@ public final class AuthenticationGenerator {
         Files.createDirectories(docs);
         Files.writeString(docs.resolve("AUTHENTICATION.md"), AuthenticationTestTemplates.generatedAuthenticationDocs(config));
         write(test, layout, layout.service(), "AuthFlowTest.java", AuthenticationTestTemplates.authFlowTest(layout, config));
-        write(test, layout, layout.web(), "AuthApiAuthorizationTest.java", AuthenticationTestTemplates.authorizatio}
+        write(test, layout, layout.web(), "AuthApiAuthorizationTest.java", AuthenticationTestTemplates.authorizationTest(layout, config.publicRegistration()));
+        write(test, layout, layout.root() + ".config.security", "JwtNegativeCasesTest.java",
+                AuthenticationTestTemplates.jwtNegativeCasesTest(layout.root() + ".config.security"));
+    }
+
+    private static void write(Path base, Layout layout, String packageName, String fileName, String content)
+            throws IOException {
+        Path file = base.resolve(packageName.substring(layout.root().length() + 1).replace('.', '/')).resolve(fileName);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content.stripLeading());
+    }
+
+}
