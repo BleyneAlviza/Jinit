@@ -75,9 +75,9 @@ class DoctorTest {
         try (java.net.ServerSocket redis = new java.net.ServerSocket(0, 1,
                 java.net.InetAddress.getLoopbackAddress())) {
             Files.writeString(temp.resolve("jinit-manifest.json"),
-                    "{\\"redis\\":true,\\"database\\":\\"none\\"}");
-            Files.writeString(temp.resolve(".env"), "REDIS_HOST=127.0.0.1\\nREDIS_PORT="
-                    + redis.getLocalPort() + "\\n");
+                    "{\"redis\":true,\"database\":\"none\"}");
+            Files.writeString(temp.resolve(".env"), "REDIS_HOST=127.0.0.1\nREDIS_PORT="
+                    + redis.getLocalPort() + "\n");
 
             java.util.concurrent.CompletableFuture<Void> responder =
                     java.util.concurrent.CompletableFuture.runAsync(() -> {
@@ -88,10 +88,10 @@ class DoctorTest {
                             while (crlfCount < 3) {
                                 int current = input.read();
                                 if (current < 0) throw new IOException("Redis request ended early.");
-                                if (previous == '\\r' && current == '\\n') crlfCount++;
+                                if (previous == '\r' && current == '\n') crlfCount++;
                                 previous = current;
                             }
-                            client.getOutputStream().write("+PONG\\r\\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                            client.getOutputStream().write("+PONG\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                             client.getOutputStream().flush();
                         } catch (IOException ex) {
                             throw new java.util.concurrent.CompletionException(ex);
