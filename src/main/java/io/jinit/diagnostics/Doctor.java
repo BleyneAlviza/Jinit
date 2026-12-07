@@ -283,11 +283,11 @@ public final class Doctor {
     }
 
     private static void sendRedisCommand(Socket socket, String... arguments) throws IOException {
-        StringBuilder command = new StringBuilder("*").append(arguments.length).append("\\r\\n");
+        StringBuilder command = new StringBuilder("*").append(arguments.length).append("\r\n");
         for (String argument : arguments) {
             byte[] value = argument.getBytes(StandardCharsets.UTF_8);
-            command.append("$").append(value.length).append("\\r\\n")
-                    .append(argument).append("\\r\\n");
+            command.append("$").append(value.length).append("\r\n")
+                    .append(argument).append("\r\n");
         }
         OutputStream output = socket.getOutputStream();
         output.write(command.toString().getBytes(StandardCharsets.UTF_8));
@@ -300,7 +300,7 @@ public final class Doctor {
         while (line.size() < 4_096) {
             int current = input.read();
             if (current < 0) throw new IOException("Ligação Redis encerrada.");
-            if (previous == '\\r' && current == '\\n') {
+            if (previous == '\r' && current == '\n') {
                 byte[] bytes = line.toByteArray();
                 return new String(bytes, 0, Math.max(0, bytes.length - 1), StandardCharsets.UTF_8);
             }
