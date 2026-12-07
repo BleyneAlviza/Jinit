@@ -13,7 +13,7 @@ cat > "$BIN/jinit" <<LAUNCHER
 set -Eeuo pipefail
 JAR="$LIB/jinit.jar"
 if ! command -v java >/dev/null 2>&1; then echo "Java não encontrado no PATH." >&2; exit 127; fi
-exec java -jar "\$JAR" "\$@"
+exec java -Dfile.encoding=UTF-8 -jar "\$JAR" "\$@"
 LAUNCHER
 chmod 755 "$BIN/jinit"
 echo "Instalado em $BIN/jinit"

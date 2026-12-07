@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+JAR="$ROOT/dist/jinit.jar"
+if [[ ! -f "$JAR" ]]; then
+  echo "[jinit] dist/jinit.jar não existe; a compilar..." >&2
+  "$ROOT/scripts/build.sh" >&2
+fi
+exec java -Dfile.encoding=UTF-8 -jar "$JAR" "$@"

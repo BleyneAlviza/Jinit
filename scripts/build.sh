@@ -9,11 +9,12 @@ rm -rf build/classes/*
 find src/main/java -name '*.java' -print | sort > build/sources.txt
 javac --release "$JAVA_RELEASE" -encoding UTF-8 -d build/classes @build/sources.txt
 cp -R src/main/resources/. build/classes/
-cat > build/MANIFEST.MF <<'MANIFEST'
+VERSION="$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' src/main/java/io/jinit/Brand.java)"
+cat > build/MANIFEST.MF <<MANIFEST
 Manifest-Version: 1.0
 Main-Class: io.jinit.JInit
 Implementation-Title: jinit
-Implementation-Version: 0.3.0-SNAPSHOT
+Implementation-Version: ${VERSION}
 MANIFEST
 jar --create --file dist/jinit.jar --manifest build/MANIFEST.MF -C build/classes .
 echo "Construído: $ROOT/dist/jinit.jar"

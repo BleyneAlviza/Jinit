@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-[[ -f "$ROOT/dist/jinit.jar" ]] || "$ROOT/scripts/build.sh"
-exec java -jar "$ROOT/dist/jinit.jar" "$@"
+exec "$ROOT/bin/jinit" "$@"
