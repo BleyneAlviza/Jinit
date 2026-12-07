@@ -29,11 +29,8 @@ jobs:
           java-version: "21"
           cache: maven
 
-      - name: Make scripts executable
-        run: chmod +x mvnw scripts/*.sh
+      - name: Run Maven test suite
+        run: mvn --batch-mode --no-transfer-progress clean verify
 
-      - name: Compile and run JUnit tests
-        run: ./mvnw --batch-mode --no-transfer-progress clean verify
-
-      - name: Run offline self-test
-        run: java -jar target/jinit-cli-0.5.0-SNAPSHOT.jar self-test
+      - name: Compile standalone CLI and run offline self-test
+        run: bash scripts/build.sh
