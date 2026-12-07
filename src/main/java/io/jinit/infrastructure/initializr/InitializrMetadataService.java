@@ -66,10 +66,12 @@ public final class InitializrMetadataService {
     public static void requireCompatible(String bootVersion, String javaVersion) throws IOException {
         int bootMajor = major(bootVersion);
         int javaMajor = major(javaVersion);
-        if (bootMajor >= 4 && javaMajor < 17) {
+        // Spring Boot 3.x and 4.x require Java 17 or newer.
+        // Keep this policy explicit and covered by tests instead of accepting Java 8 for Boot 3.
+        if (bootMajor >= 3 && javaMajor < 17) {
             throw new IOException("Spring Boot " + bootVersion + " exige Java 17 ou superior; seleccionaste Java " + javaVersion + ".");
         }
-        if (bootMajor == 3 && javaMajor < 8) {
+        if (bootMajor == 2 && javaMajor < 8) {
             throw new IOException("Spring Boot " + bootVersion + " exige Java 8 ou superior.");
         }
     }
