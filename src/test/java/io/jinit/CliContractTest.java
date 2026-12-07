@@ -37,7 +37,7 @@ class CliContractTest {
     void versionAndHelpAreAvailable() throws Exception {
         Run version = run("--version");
         assertEquals(0, version.code(), version.output());
-        assertTrue(version.output().contains("jinit 0.5.0-SNAPSHOT"), version.output());
+        assertTrue(version.output().contains("jinit 0.5.1-SNAPSHOT"), version.output());
 
         Run help = run("--help");
         assertEquals(0, help.code(), help.output());
