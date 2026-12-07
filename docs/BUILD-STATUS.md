@@ -1,13 +1,16 @@
-# Build and verification status — JInit 0.5.1-SNAPSHOT
+# Build and verification status — JInit 0.5.2-SNAPSHOT
 
 ## Latest verified CI
 
-- Workflow: [GitHub Actions run #48](https://github.com/BleyneAlviza/Jinit/actions/runs/47771452933).
-- Commit: `79891dbd3953497ac97f0554dbe2b88043738e65`.
-- Runtime: Eclipse Temurin JDK 21.
-- `mvn --batch-mode --no-transfer-progress clean verify`: 101 tests, 0 failures, 0 errors, 0 skipped.
-- `bash scripts/build.sh`: standalone build completed; 63 offline self-test checks passed.
+- Workflow: [GitHub Actions run #57](https://github.com/BleyneAlviza/Jinit/actions/runs/47790621749).
+- Commit: `813010f61fcca5477368a573c069d3edcc7e75e9`.
+- Matrix: Eclipse Temurin JDK 21.0.13 and JDK 25.0.5.
+- On **each JDK**: `mvn --batch-mode --no-transfer-progress clean verify` completed with 104 tests, 0 failures, 0 errors and 0 skipped.
+- On **each JDK**: `bash scripts/build.sh` compiled the standalone CLI with `javac --release 21`; all 63 offline self-test checks passed.
+- Both matrix jobs and all validation steps completed successfully.
 - Result: **SUCCESS**.
+
+This verifies the JInit Java 21 bytecode target on Java 21 and Java 25 runtimes. It does not claim that Docker, PostgreSQL, Redis, SDKMAN, or generated applications for every architecture were exercised.
 
 ## Not covered by this CI
 

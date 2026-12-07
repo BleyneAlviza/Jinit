@@ -129,9 +129,9 @@ O script de empacotamento verifica a extracção dos dois arquivos, a permissão
 
 ## Estado de validação
 
-- Suite JUnit do JInit: **95 testes, 0 falhas, 0 erros, 0 ignorados** (`mvn clean test`).
-- Self-test offline: **63 verificações** (`scripts/build.sh`).
-- Aplicações geradas: `auth-demo` (layered, `./mvnw verify`) e `auth-hex` (hexagonal, `./mvnw test`), Java 21, Spring Boot 4.2.0, H2 e JWT/BCrypt: **20 testes em cada, 40 no total, 0 falhas**, incluindo replay/concorrência de refresh tokens, RBAC, registo duplicado, JWT expirado, assinatura errada, `kid` desconhecido e `alg=none`.
+- CI 0.5.2: **104 testes JUnit, 0 falhas, 0 erros e 0 ignorados** em cada um dos runtimes Temurin JDK 21.0.13 e JDK 25.0.5 ([execução #57](https://github.com/BleyneAlviza/Jinit/actions/runs/47790621749)).
+- Self-test offline: **63 verificações passaram em cada JDK**; o JInit continua compilado com `javac --release 21`.
+- Evidência histórica de aplicações geradas em 0.5.0: `auth-demo` (layered) e `auth-hex` (hexagonal), Java 21, Spring Boot 4.2.0, H2 e JWT/BCrypt: **20 testes em cada, 40 no total, 0 falhas**. Estes testes não foram reexecutados na CI 0.5.2.
 - Defeitos reproduzidos e corrigidos: JWT inválido devolvia HTTP 500 em vez de 401; registo duplicado devolvia HTTP 500 em vez de 409.
 - Docker/PostgreSQL/Redis/Testcontainers e instalação real via SDKMAN não foram executados neste ambiente e permanecem não validados. Consulta `docs/TEST_REPORT.md` para a lista completa de bloqueios.
 

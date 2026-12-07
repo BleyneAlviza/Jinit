@@ -129,9 +129,9 @@ The packaging script verifies extraction of both archives, executable script per
 
 ## Validation status
 
-- JInit JUnit suite: **95 tests, 0 failures, 0 errors, 0 skipped** (`mvn clean test`).
-- Offline self-test: **63 checks** (`scripts/build.sh`).
-- Generated applications: `auth-demo` (layered, `./mvnw verify`) and `auth-hex` (hexagonal, `./mvnw test`), Java 21, Spring Boot 4.2.0, H2 and JWT/BCrypt: **20 tests each, 40 total, 0 failures**, including refresh-token replay/concurrency, RBAC, duplicate registration, expired JWT, wrong signature, unknown `kid` and `alg=none`.
+- 0.5.2 CI: **104 JUnit tests, 0 failures, 0 errors and 0 skipped** on each runtime, Temurin JDK 21.0.13 and JDK 25.0.5 ([run #57](https://github.com/BleyneAlviza/Jinit/actions/runs/47790621749)).
+- Offline self-test: **63 checks passed on each JDK**; JInit remains compiled with `javac --release 21`.
+- Historical generated-application evidence from 0.5.0: `auth-demo` (layered) and `auth-hex` (hexagonal), Java 21, Spring Boot 4.2.0, H2 and JWT/BCrypt: **20 tests each, 40 total, 0 failures**. These application tests were not rerun in the 0.5.2 CI.
 - Reproduced and fixed defects: invalid JWTs returned HTTP 500 instead of 401; duplicate registration returned HTTP 500 instead of 409.
 - Docker/PostgreSQL/Redis/Testcontainers and a real SDKMAN installation were not executed in this environment and remain unvalidated. See `docs/TEST_REPORT.md` for the complete list of blockers.
 

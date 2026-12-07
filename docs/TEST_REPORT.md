@@ -1,8 +1,21 @@
-# Relatório de testes — JInit 0.5.1-SNAPSHOT
+# Relatório de testes — JInit 0.5.2-SNAPSHOT
 
-Este relatório separa a validação remota da versão 0.5.1 do registo histórico de testes locais de 0.5.0. Resultados bloqueados ou não executados estão identificados como tal; não foram inferidos nem apresentados como aprovados.
+Este relatório apresenta primeiro a validação remota de 0.5.2, preserva a execução de CI de 0.5.1 como histórico e separa os testes locais de aplicações geradas em 0.5.0. Resultados não executados continuam identificados como tal.
 
-## CI remota — versão 0.5.1-SNAPSHOT
+## CI remota — versão 0.5.2-SNAPSHOT
+
+- Workflow: GitHub Actions, execução [#57](https://github.com/BleyneAlviza/Jinit/actions/runs/47790621749).
+- Commit validado: `813010f61fcca5477368a573c069d3edcc7e75e9`.
+- Matriz: Eclipse Temurin JDK 21.0.13 e JDK 25.0.5.
+- Em cada ambiente, `mvn --batch-mode --no-transfer-progress clean verify`: **104 testes, 0 falhas, 0 erros, 0 ignorados**; BUILD SUCCESS.
+- Em cada ambiente, `bash scripts/build.sh`: build standalone com `javac --release 21` concluído e **63 verificações offline passaram**.
+- Resultado: **SUCCESS nos dois jobs da matriz**.
+
+A execução confirma que o JInit compilado para Java 21 executa e passa a sua suite em runtimes Java 21 e 25. Os novos testes de `Doctor` cobrem JDK 17 com projecto Java 17, compilador inferior ao alvo e ausência de `javac`.
+
+Esta execução valida a CLI, os testes unitários/contratuais e o self-test offline. Não equivale a testes end-to-end com serviços Docker reais, PostgreSQL, Redis ou SDKMAN, nem a uma certificação de segurança.
+
+## CI histórica — versão 0.5.1-SNAPSHOT
 
 - Workflow: GitHub Actions, job **Build and test (Java 21)**.
 - Execução: [run #48](https://github.com/BleyneAlviza/Jinit/actions/runs/47771452933).
