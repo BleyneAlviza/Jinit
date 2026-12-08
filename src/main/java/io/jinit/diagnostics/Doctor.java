@@ -333,8 +333,19 @@ public final class Doctor {
     private static String setting(Path envFile, String key, String fallback) {
         String value = envValue(envFile, key);
         if (!value.isBlank()) return value;
+        if (envDefines(envFile, key)) return "";
         value = System.getenv().getOrDefault(key, "");
         return value.isBlank() ? fallback : value;
+    }
+
+    private static boolean envDefines(Path envFile, String key) {
+        if (!Files.isRegularFile(envFile)) return false;
+        try {
+            for (String line : Files.readAllLines(envFile, StandardCharsets.UTF_8)) {
+                if (line.startsWith(key + "=")) return true;
+            }
+        } catch (IOException ignored) { }
+        return false;
     }
 
     /** TCP handshake only: this does not validate PostgreSQL credentials or database permissions. */

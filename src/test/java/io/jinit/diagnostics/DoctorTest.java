@@ -77,7 +77,7 @@ class DoctorTest {
             Files.writeString(temp.resolve("jinit-manifest.json"),
                     "{\"redis\":true,\"database\":\"none\"}");
             Files.writeString(temp.resolve(".env"), "REDIS_HOST=127.0.0.1\nREDIS_PORT="
-                    + redis.getLocalPort() + "\n");
+                    + redis.getLocalPort() + "\nREDIS_USERNAME=\nREDIS_PASSWORD=\n");
 
             java.util.concurrent.CompletableFuture<Void> responder =
                     java.util.concurrent.CompletableFuture.runAsync(() -> {
