@@ -38,3 +38,6 @@ jobs:
 
       - name: Compile Java 21-compatible standalone CLI and run offline self-test
         run: bash scripts/build.sh
+
+      - name: Package Linux distribution and verify bundled runtime
+        run: bash scripts/package.sh
