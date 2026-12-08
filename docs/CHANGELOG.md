@@ -10,7 +10,8 @@
 
 ### Compatibilidade e distribuição
 
-- CI passa a executar a suite Maven e o self-test offline em JDK 21 e JDK 25, mantendo o bytecode do JInit em Java 21.
+- CI executa a suite Maven e o self-test offline em JDK 21 e JDK 25, mantendo o bytecode do JInit em Java 21.
+- CI valida também `scripts/package.sh` nos dois JDKs, incluindo criação/extracção do tarball Linux com runtime incluído e do ZIP de código-fonte.
 - Documentação distingue JDK para compilar, runtime Java para executar JAR e runtime incluído na distribuição Linux `jpackage`.
 - Nomes dos artefactos documentados alinhados com `0.5.2-SNAPSHOT`.
 

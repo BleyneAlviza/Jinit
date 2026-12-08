@@ -81,4 +81,4 @@ O script de empacotamento aborta se alguma destas condições falhar:
 3. faltam `pom.xml` ou `src/main/java/io/jinit/JInit.java`;
 4. qualquer um dos arquivos contém uma entrada `.env`.
 
-Durante a validação de 0.5.0-SNAPSHOT, o ZIP foi ainda extraído para uma pasta temporária e reconstruído com `scripts/build.sh`, que executou as 63 verificações do self-test. Os hashes SHA-256 são impressos no final do empacotamento, mas não são distribuídos num ficheiro separado.
+Durante a validação de 0.5.0-SNAPSHOT, o ZIP foi ainda extraído para uma pasta temporária e reconstruído com `scripts/build.sh`, que executou as 63 verificações do self-test. Na CI da versão 0.5.2, `scripts/package.sh` também foi executado em Temurin JDK 21 e 25; em ambos os ambientes, os dois arquivos foram criados, extraídos e verificados com sucesso. Os hashes SHA-256 são impressos no final do empacotamento, mas não são distribuídos num ficheiro separado.

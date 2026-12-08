@@ -4,16 +4,19 @@ Este relatório apresenta primeiro a validação remota de 0.5.2, preserva a exe
 
 ## CI remota — versão 0.5.2-SNAPSHOT
 
-- Workflow: GitHub Actions, execução [#57](https://github.com/BleyneAlviza/Jinit/actions/runs/47790621749).
-- Commit validado: `813010f61fcca5477368a573c069d3edcc7e75e9`.
+- Workflow: GitHub Actions, execução [#61](https://github.com/BleyneAlviza/Jinit/actions/runs/48142213631).
+- Commit validado: `b64df172546240ac894dc40c2e4d1e0d4f2f33d9`.
 - Matriz: Eclipse Temurin JDK 21.0.13 e JDK 25.0.5.
 - Em cada ambiente, `mvn --batch-mode --no-transfer-progress clean verify`: **104 testes, 0 falhas, 0 erros, 0 ignorados**; BUILD SUCCESS.
 - Em cada ambiente, `bash scripts/build.sh`: build standalone com `javac --release 21` concluído e **63 verificações offline passaram**.
-- Resultado: **SUCCESS nos dois jobs da matriz**.
+- Em cada ambiente, `bash scripts/package.sh`: criação do tarball Linux com runtime incluído e do ZIP de código-fonte; extracção de ambos e verificação do launcher, permissões e ausência de `.env` concluídas.
+- Resultado: **SUCCESS nos dois jobs da matriz**, incluindo empacotamento.
 
 A execução confirma que o JInit compilado para Java 21 executa e passa a sua suite em runtimes Java 21 e 25. Os novos testes de `Doctor` cobrem JDK 17 com projecto Java 17, compilador inferior ao alvo e ausência de `javac`.
 
-Esta execução valida a CLI, os testes unitários/contratuais e o self-test offline. Não equivale a testes end-to-end com serviços Docker reais, PostgreSQL, Redis ou SDKMAN, nem a uma certificação de segurança.
+A mesma execução também construiu os pacotes de distribuição Linux e código-fonte em ambos os JDKs. O tarball Linux foi extraído e o launcher incluído respondeu à verificação `--version`; o ZIP de código-fonte foi extraído e validado quanto aos ficheiros essenciais, permissões e ausência de `.env`.
+
+Esta execução valida a CLI, os testes unitários/contratuais, o self-test offline e o processo de empacotamento Linux. Não equivale a testes end-to-end com serviços Docker reais, PostgreSQL, Redis ou SDKMAN, nem a uma certificação de segurança.
 
 ## CI histórica — versão 0.5.1-SNAPSHOT
 
