@@ -1,6 +1,6 @@
 # jinit — Inicializador seguro de projectos Spring Boot
 
-**Versão 0.5.1-SNAPSHOT** — CLI Java que consulta o Spring Initializr e gera projectos Spring Boot com arquitectura, segurança, base de dados e Docker configuráveis.
+**Versão 0.5.2-SNAPSHOT** — CLI Java que consulta o Spring Initializr e gera projectos Spring Boot com arquitectura, segurança, base de dados e Docker configuráveis.
 
 Princípio: **Seguro por omissão. Configurável por desenho. Fácil de entender.**
 
@@ -25,7 +25,9 @@ MFA, recuperação de password, verificação de email, OAuth2/OIDC e `jinit upd
 
 ## Requisitos
 
-- Para compilar o próprio JInit: JDK 21 ou superior.
+- Para compilar o JInit a partir do código-fonte: JDK 21 ou superior.
+- Para executar um JAR pré-compilado ou a instalação no PATH: runtime Java 21 ou superior (JRE ou JDK).
+- A distribuição Linux `jpackage` inclui o seu próprio runtime; não exige Java instalado no sistema anfitrião.
 - Para gerar projectos: acesso à Internet para `start.spring.io`.
 - Para compilar o projecto gerado: o JDK seleccionado e acesso ao Maven Central.
 - Docker é opcional. Redis/PostgreSQL podem ser executados fora do Docker, se escolhidos.
@@ -110,14 +112,14 @@ O JInit torna `mvnw` executável quando extrai o Starter ZIP. Se copiares o proj
 
 O empacotamento produz exactamente dois artefactos em `dist/`:
 
-- `jinit-0.5.0-SNAPSHOT-linux.tar.gz` — launcher com runtime Java incluído para Linux;
-- `jinit-0.5.0-SNAPSHOT-source.zip` — código-fonte completo, scripts e documentação.
+- `jinit-0.5.2-SNAPSHOT-linux.tar.gz` — launcher com runtime Java incluído para Linux;
+- `jinit-0.5.2-SNAPSHOT-source.zip` — código-fonte completo, scripts e documentação.
 
 ```bash
-tar -xzf jinit-0.5.0-SNAPSHOT-linux.tar.gz
+tar -xzf jinit-0.5.2-SNAPSHOT-linux.tar.gz
 ./jinit/bin/jinit --version
 
-unzip jinit-0.5.0-SNAPSHOT-source.zip -d jinit-source
+unzip jinit-0.5.2-SNAPSHOT-source.zip -d jinit-source
 cd jinit-source
 ./scripts/build.sh
 ./scripts/package.sh
@@ -127,9 +129,10 @@ O script de empacotamento verifica a extracção dos dois arquivos, a permissão
 
 ## Estado de validação
 
-- Suite JUnit do JInit: **95 testes, 0 falhas, 0 erros, 0 ignorados** (`mvn clean test`).
-- Self-test offline: **63 verificações** (`scripts/build.sh`).
-- Aplicações geradas: `auth-demo` (layered, `./mvnw verify`) e `auth-hex` (hexagonal, `./mvnw test`), Java 21, Spring Boot 4.2.0, H2 e JWT/BCrypt: **20 testes em cada, 40 no total, 0 falhas**, incluindo replay/concorrência de refresh tokens, RBAC, registo duplicado, JWT expirado, assinatura errada, `kid` desconhecido e `alg=none`.
+- CI 0.5.2: **104 testes JUnit, 0 falhas, 0 erros e 0 ignorados** em cada runtime Temurin JDK 21.0.13 e JDK 25.0.5 ([execução #61](https://github.com/BleyneAlviza/Jinit/actions/runs/48142213631)).
+- Self-test offline: **63 verificações passaram em cada JDK**; o JInit continua compilado com `javac --release 21`.
+- Empacotamento: `scripts/package.sh` passou nos dois JDKs, criou o tarball Linux com runtime incluído e o ZIP de código-fonte, e verificou a extracção, permissões, launcher e ausência de `.env`.
+- Evidência histórica de aplicações geradas em 0.5.0: `auth-demo` (layered) e `auth-hex` (hexagonal), Java 21, Spring Boot 4.2.0, H2 e JWT/BCrypt: **20 testes em cada, 40 no total, 0 falhas**. Estes testes não foram reexecutados na CI 0.5.2.
 - Defeitos reproduzidos e corrigidos: JWT inválido devolvia HTTP 500 em vez de 401; registo duplicado devolvia HTTP 500 em vez de 409.
 - Docker/PostgreSQL/Redis/Testcontainers e instalação real via SDKMAN não foram executados neste ambiente e permanecem não validados. Consulta `docs/TEST_REPORT.md` para a lista completa de bloqueios.
 

@@ -1,6 +1,6 @@
 # jinit — secure Spring Boot project initializer
 
-**Version 0.5.1-SNAPSHOT** — a Java CLI that queries Spring Initializr and generates configurable Spring Boot projects with architecture, security, database and Docker foundations.
+**Version 0.5.2-SNAPSHOT** — a Java CLI that queries Spring Initializr and generates configurable Spring Boot projects with architecture, security, database and Docker foundations.
 
 Principle: **Secure by default. Configurable by design. Understandable and maintainable.**
 
@@ -25,7 +25,9 @@ MFA, password recovery, email verification, OAuth2/OIDC and `jinit update` are n
 
 ## Requirements
 
-- JDK 21+ to build JInit itself.
+- JDK 21+ to build JInit from source.
+- Java runtime 21+ (JRE or JDK) to run a prebuilt JAR or the PATH installation.
+- The Linux `jpackage` distribution bundles its own runtime and does not require Java on the host system.
 - Internet access to `start.spring.io` for project generation.
 - The selected JDK and Maven Central access to build generated projects.
 - Docker is optional. Redis/PostgreSQL can be external services.
@@ -110,14 +112,14 @@ JInit marks the Maven wrapper executable when extracting the Starter ZIP. If ano
 
 Packaging produces exactly two artifacts in `dist/`:
 
-- `jinit-0.5.0-SNAPSHOT-linux.tar.gz` — launcher with a bundled Java runtime for Linux;
-- `jinit-0.5.0-SNAPSHOT-source.zip` — complete source code, scripts and documentation.
+- `jinit-0.5.2-SNAPSHOT-linux.tar.gz` — launcher with a bundled Java runtime for Linux;
+- `jinit-0.5.2-SNAPSHOT-source.zip` — complete source code, scripts and documentation.
 
 ```bash
-tar -xzf jinit-0.5.0-SNAPSHOT-linux.tar.gz
+tar -xzf jinit-0.5.2-SNAPSHOT-linux.tar.gz
 ./jinit/bin/jinit --version
 
-unzip jinit-0.5.0-SNAPSHOT-source.zip -d jinit-source
+unzip jinit-0.5.2-SNAPSHOT-source.zip -d jinit-source
 cd jinit-source
 ./scripts/build.sh
 ./scripts/package.sh
@@ -127,9 +129,10 @@ The packaging script verifies extraction of both archives, executable script per
 
 ## Validation status
 
-- JInit JUnit suite: **95 tests, 0 failures, 0 errors, 0 skipped** (`mvn clean test`).
-- Offline self-test: **63 checks** (`scripts/build.sh`).
-- Generated applications: `auth-demo` (layered, `./mvnw verify`) and `auth-hex` (hexagonal, `./mvnw test`), Java 21, Spring Boot 4.2.0, H2 and JWT/BCrypt: **20 tests each, 40 total, 0 failures**, including refresh-token replay/concurrency, RBAC, duplicate registration, expired JWT, wrong signature, unknown `kid` and `alg=none`.
+- 0.5.2 CI: **104 JUnit tests, 0 failures, 0 errors and 0 skipped** on each runtime, Temurin JDK 21.0.13 and JDK 25.0.5 ([run #61](https://github.com/BleyneAlviza/Jinit/actions/runs/48142213631)).
+- Offline self-test: **63 checks passed on each JDK**; JInit remains compiled with `javac --release 21`.
+- Packaging: `scripts/package.sh` passed on both JDKs, produced the Linux tarball with a bundled runtime and the source ZIP, and verified extraction, permissions, launcher execution and absence of `.env`.
+- Historical generated-application evidence from 0.5.0: `auth-demo` (layered) and `auth-hex` (hexagonal), Java 21, Spring Boot 4.2.0, H2 and JWT/BCrypt: **20 tests each, 40 total, 0 failures**. These application tests were not rerun in the 0.5.2 CI.
 - Reproduced and fixed defects: invalid JWTs returned HTTP 500 instead of 401; duplicate registration returned HTTP 500 instead of 409.
 - Docker/PostgreSQL/Redis/Testcontainers and a real SDKMAN installation were not executed in this environment and remain unvalidated. See `docs/TEST_REPORT.md` for the complete list of blockers.
 

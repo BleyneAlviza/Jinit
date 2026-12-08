@@ -2,11 +2,13 @@
 
 O JInit separa três conceitos:
 
-1. **Java que executa o JInit** — a CLI exige JDK 21 ou superior.
-2. **Java instalado no computador** — detectado através de `java`, `javac`, `JAVA_HOME` e pastas conhecidas.
+1. **Runtime que executa o JInit** — exige Java 21 ou superior; para executar um JAR não é obrigatório instalar o compilador.
+2. **JDK usado para compilar** — detectado através de `javac`, `JAVA_HOME` e pastas conhecidas; a versão necessária depende do projecto que será compilado.
 3. **Java-alvo do projecto gerado** — escolhido pelo utilizador entre as versões que o Spring Initializr anuncia no momento.
 
 A versão Spring Boot também vem dos metadados oficiais do Spring Initializr. O JInit não mantém uma lista fixa de versões Boot.
+
+O JDK que compila um projecto gerado não tem de ser Java 21. O `doctor` avalia separadamente o runtime do JInit (21+) e compara o `javac` disponível com o `javaVersion` guardado no manifesto do projecto. Por exemplo, um projecto com alvo Java 17 pode ser compilado com JDK 17, mesmo quando o JInit está a correr num runtime Java 21 ou superior.
 
 ## Consultar versões e recomendações
 

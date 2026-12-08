@@ -110,6 +110,42 @@ class DoctorTest {
     }
 
     @Test
+    void java17CompilerIsAcceptedForJava17GeneratedProject() {
+        List<Doctor.Result> results = Doctor.javaCompilerChecks(17, "javac 17.0.12", 17);
+
+        Doctor.Result javac = results.stream().filter(result -> result.code().equals("JAVAC"))
+                .findFirst().orElseThrow();
+        Doctor.Result target = results.stream().filter(result -> result.code().equals("JAVA_TARGET"))
+                .findFirst().orElseThrow();
+
+        assertEquals(Doctor.Status.PASS, javac.status());
+        assertEquals(Doctor.Status.PASS, target.status());
+        assertFalse(results.stream().anyMatch(result -> result.status() == Doctor.Status.ERROR));
+    }
+
+    @Test
+    void compilerBelowGeneratedProjectTargetIsRejected() {
+        List<Doctor.Result> results = Doctor.javaCompilerChecks(17, "javac 17.0.12", 21);
+        Doctor.Result target = results.stream().filter(result -> result.code().equals("JAVA_TARGET"))
+                .findFirst().orElseThrow();
+
+        assertEquals(Doctor.Status.ERROR, target.status());
+        assertTrue(target.detail().contains("project=21"));
+        assertTrue(target.detail().contains("compiler=17"));
+    }
+
+    @Test
+    void missingCompilerOnlyBlocksProjectsThatDeclareJavaTarget() {
+        List<Doctor.Result> withoutProject = Doctor.javaCompilerChecks(0, "", 0);
+        List<Doctor.Result> withProject = Doctor.javaCompilerChecks(0, "", 17);
+
+        assertEquals(Doctor.Status.WARNING, withoutProject.get(0).status());
+        assertFalse(withoutProject.stream().anyMatch(result -> result.status() == Doctor.Status.ERROR));
+        assertTrue(withProject.stream().anyMatch(result ->
+                result.code().equals("JAVA_TARGET") && result.status() == Doctor.Status.ERROR));
+    }
+
+    @Test
     void diagnosticsDoNotPromiseToRepairUnknownProjects() {
         assertTrue(Doctor.safeFixes(temp).isEmpty());
         List<Doctor.Result> results = Doctor.check(temp);
