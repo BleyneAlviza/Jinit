@@ -22,7 +22,7 @@ python3 - "$TMP/release.json" > "$TMP/assets.txt" <<'PY'
 import json, re, sys
 release = json.load(open(sys.argv[1], encoding="utf-8"))
 tag = release.get("tag_name", "")
-if not re.fullmatch(r"v?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?", tag):
+if not re.fullmatch(r"v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", tag):
     raise SystemExit("O nome da versão da release não é válido.")
 version = tag[1:] if tag.startswith("v") else tag
 assets = {a.get("name"): a.get("browser_download_url") for a in release.get("assets", [])}
