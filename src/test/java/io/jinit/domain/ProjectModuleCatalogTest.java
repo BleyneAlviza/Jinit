@@ -17,6 +17,12 @@ class ProjectModuleCatalogTest {
     }
 
     @Test
+    void webhooksRequirePersistentStorageForReplayProtection() {
+        assertTrue(ProjectModuleCatalog.requiresDatabase(Set.of("webhooks")));
+        assertTrue(ProjectModuleCatalog.dependencies(Set.of("webhooks")).contains("data-jpa"));
+    }
+
+    @Test
     void selectionsAreParsedAndValidatedAgainstTheCatalog() {
         assertEquals(Set.of("payments", "audit"), ProjectModuleCatalog.parse("payments,audit"));
         assertEquals(Set.of("controller", "repository"), ProjectModuleCatalog.parseComponents("controller;repository"));
