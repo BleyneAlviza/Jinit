@@ -42,6 +42,21 @@ class ProjectModuleDependencyTest {
     }
 
     @Test
+    void accountRecoveryRequiresAuthenticationAndPersistentDatabase() {
+        ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
+        ProjectConfig withoutAuth = builder.configFromOptions(Map.of(
+                "--modules", "account-recovery",
+                "--db", "h2",
+                "--authentication", "none"), "21", "4.2.0");
+        assertThrows(IllegalArgumentException.class, () -> builder.validate(withoutAuth));
+
+        ProjectConfig withoutDatabase = builder.configFromOptions(Map.of(
+                "--modules", "account-recovery",
+                "--db", "none"), "21", "4.2.0");
+        assertThrows(IllegalArgumentException.class, () -> builder.validate(withoutDatabase));
+    }
+
+    @Test
     void unknownModuleCannotSilentlyEnterTheGeneratedProject() {
         ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
         assertThrows(IllegalArgumentException.class, () -> builder.configFromOptions(
