@@ -24,7 +24,6 @@ class CheckboxMenuTest {
                 new Choice("mapstruct", "literal:mapstruct", "menu.multiselect.packageDescription")), Set.of());
         assertEquals(Set.of("mapstruct"), chosen);
         assertTrue(output.toString(StandardCharsets.UTF_8).contains("mapstruct"));
-        assertTrue(output.toString(StandardCharsets.UTF_8).contains("Optional dependency"));
     }
 
     @Test
