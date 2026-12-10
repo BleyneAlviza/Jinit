@@ -45,7 +45,25 @@ public final class GeneratedSourceLocalizer {
             Map.entry("Prefixed hashes allow future encoder migration without invalidating existing passwords.", "Hashes com prefixo permitem migrar futuramente o codificador sem invalidar passwords existentes."),
             Map.entry("One-time bootstrap controlled exclusively by explicit environment configuration.", "Bootstrap de utilização única, controlado exclusivamente por configuração explícita do ambiente."),
             Map.entry("Pure domain model: no persistence or framework annotations.", "Modelo de domínio puro: sem persistência nem anotações de frameworks."),
-            Map.entry("Only hashes are stored. The raw token is returned once and never persisted.", "Só são armazenados hashes. O token original é devolvido uma vez e nunca é persistido.")
+            Map.entry("Only hashes are stored. The raw token is returned once and never persisted.", "Só são armazenados hashes. O token original é devolvido uma vez e nunca é persistido."),
+            Map.entry("// The filter is inserted into Spring Security's chain below; prevent duplicate servlet registration.", "// O filtro é inserido abaixo na cadeia do Spring Security; evita registo duplicado no servlet."),
+            Map.entry("// CSRF is disabled only because this starter is stateless and uses bearer tokens,", "// CSRF só é desactivado porque esta base é stateless e usa bearer tokens,"),
+            Map.entry("// never browser cookies for authentication. Re-enable CSRF for cookie-based auth.", "// nunca cookies do browser para autenticação. Reactiva CSRF se usares autenticação por cookies."),
+            Map.entry("// Log only the exception type here; never expose stack traces or SQL details to clients.", "// Regista apenas o tipo da excepção; nunca exponhas stack traces ou detalhes SQL aos clientes."),
+            Map.entry("// Do not echo untrusted input as HTML. This endpoint only acknowledges valid input.", "// Não devolvas dados não confiáveis como HTML. Este endpoint apenas confirma dados válidos."),
+            Map.entry("* Guardrail against accidental deletion or bypass of the generated baseline.", "* Protege contra remoção acidental ou contorno da baseline gerada."),
+            Map.entry("* This is intentionally a source-structure test, not a substitute for security review.", "* Este é intencionalmente um teste da estrutura do código, não substitui uma revisão de segurança."),
+            Map.entry("/** Only hashes are stored. The raw token is returned once and never persisted. */", "/** Só são armazenados hashes. O token original é devolvido uma vez e nunca é persistido. */"),
+            Map.entry("/** Never accepts roles: public registration cannot assign privileged roles. */", "/** Nunca aceita roles: o registo público não pode atribuir permissões privilegiadas. */"),
+            Map.entry("/** Generic authentication error: messages never reveal which identifier failed. */", "/** Erro genérico de autenticação: as mensagens nunca revelam qual identificador falhou. */"),
+            Map.entry("/** Pure domain model: no persistence or framework annotations. */", "/** Modelo de domínio puro: sem persistência nem anotações de frameworks. */"),
+            Map.entry("/** Pure domain model: only hashes are stored. The raw token is returned once and never persisted. */", "/** Modelo de domínio puro: só são guardados hashes. O token original é devolvido uma vez e nunca é persistido. */"),
+            Map.entry("/** Output port: the application owns the contract, infrastructure provides the adapter. */", "/** Porta de saída: a aplicação define o contrato e a infraestrutura fornece o adapter. */"),
+            Map.entry("/** Output port: locking is part of the persistence adapter, not the domain. */", "/** Porta de saída: o bloqueio pertence ao adapter de persistência, não ao domínio. */"),
+            Map.entry("/** Flat configuration used when Docker is disabled. */", "/** Configuração simples usada quando o Docker está desactivado. */"),
+            Map.entry("/** Windows equivalent of bootstrap-env.sh. Uses cryptographic random bytes and a user-only ACL. */", "/** Equivalente Windows de bootstrap-env.sh. Usa bytes aleatórios criptográficos e ACL exclusiva do utilizador. */"),
+            Map.entry("/** Windows equivalent of rotate-jwt-keys.sh; raw secrets are never printed. */", "/** Equivalente Windows de rotate-jwt-keys.sh; os segredos originais nunca são apresentados. */"),
+            Map.entry("/** Creates a source archive without local secrets on Windows. */", "/** Cria um arquivo do código-fonte no Windows sem incluir segredos locais. */")
     );
 
     private static final Map<String, String> TO_PORTUGUESE = TO_ENGLISH.entrySet().stream()
