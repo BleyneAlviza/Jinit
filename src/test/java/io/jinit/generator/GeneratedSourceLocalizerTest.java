@@ -46,6 +46,7 @@ class GeneratedSourceLocalizerTest {
         Path base = temp.resolve("src/main/java/ao/demo/api/modules/auth");
         String service = Files.readString(base.resolve("service/AuthService.java"));
         String controller = Files.readString(base.resolve("web/AuthController.java"));
+        String refreshTokens = Files.readString(base.resolve("service/RefreshTokenService.java"));
         String handler = Files.readString(temp.resolve("src/main/java/ao/demo/api/config/security/AuthExceptionHandler.java"));
         String generatedTest = Files.readString(temp.resolve(
                 "src/test/java/ao/demo/api/modules/auth/web/AuthApiAuthorizationTest.java"));
@@ -55,6 +56,9 @@ class GeneratedSourceLocalizerTest {
         assertTrue(service.contains("AuthException::tokenRevogado"));
         assertTrue(controller.contains("service.registar("));
         assertTrue(controller.contains("service.iniciarSessao("));
+        assertTrue(refreshTokens.contains("calcularHash(raw)"));
+        assertTrue(refreshTokens.contains("String calcularHash("));
+        assertTrue(refreshTokens.contains("revogar("));
         assertTrue(handler.contains("ex.estado()"));
         assertTrue(generatedTest.contains("service.registar("));
         assertTrue(generatedTest.contains("service.iniciarSessao("));
