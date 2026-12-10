@@ -71,17 +71,30 @@ public final class ProjectModuleGenerator {
                 package %s.application;
                 import %s.domain.PaymentRequest;
                 import %s.domain.PaymentResult;
+                import %s.modules.idempotency.IdempotencyService;
+                import org.springframework.http.HttpStatus;
                 import org.springframework.stereotype.Service;
+                import org.springframework.web.server.ResponseStatusException;
                 @Service
                 public class PaymentService {
                     private final PaymentGateway gateway;
-                    public PaymentService(PaymentGateway gateway) { this.gateway = gateway; }
-                    public PaymentResult %s(PaymentRequest request) {
+                    private final IdempotencyService idempotency;
+                    public PaymentService(PaymentGateway gateway, IdempotencyService idempotency) {
+                        this.gateway = gateway;
+                        this.idempotency = idempotency;
+                    }
+                    public PaymentResult %s(PaymentRequest request, String idempotencyKey) {
+                        if (!idempotency.%s(idempotencyKey)) {
+                            throw new ResponseStatusException(HttpStatus.CONFLICT, "%s");
+                        }
                         return gateway.%s(request);
                     }
                 }
-                """.formatted(basePackage, basePackage, basePackage,
-                pt ? "criarPagamento" : "createPayment", pt ? "iniciarPagamento" : "initiatePayment"));
+                """.formatted(basePackage, basePackage, basePackage, p,
+                pt ? "criarPagamento" : "createPayment",
+                pt ? "reservar" : "reserve",
+                pt ? "Chave de idempotência já utilizada" : "Idempotency key already used",
+                pt ? "iniciarPagamento" : "initiatePayment"));
         write(base.resolve("infrastructure/UnconfiguredPaymentGateway.java"), """
                 package %s.infrastructure;
                 import %s.application.PaymentGateway;
@@ -105,6 +118,7 @@ public final class ProjectModuleGenerator {
                 import org.springframework.http.ResponseEntity;
                 import org.springframework.web.bind.annotation.PostMapping;
                 import org.springframework.web.bind.annotation.RequestBody;
+                import org.springframework.web.bind.annotation.RequestHeader;
                 import org.springframework.web.bind.annotation.RequestMapping;
                 import org.springframework.web.bind.annotation.RestController;
                 @RestController
@@ -113,8 +127,10 @@ public final class ProjectModuleGenerator {
                     private final PaymentService service;
                     public PaymentController(PaymentService service) { this.service = service; }
                     @PostMapping
-                    public ResponseEntity<PaymentResult> %s(@Valid @RequestBody PaymentRequest request) {
-                        return ResponseEntity.accepted().body(service.%s(request));
+                    public ResponseEntity<PaymentResult> %s(
+                            @RequestHeader("Idempotency-Key") String idempotencyKey,
+                            @Valid @RequestBody PaymentRequest request) {
+                        return ResponseEntity.accepted().body(service.%s(request, idempotencyKey));
                     }
                 }
                 """.formatted(basePackage, basePackage, basePackage, basePackage,
