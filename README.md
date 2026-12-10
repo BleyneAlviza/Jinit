@@ -9,7 +9,7 @@
 | Área | O que o JInit disponibiliza |
 |---|---|
 | Spring Initializr | Metadados oficiais, catálogo de dependências por versão Spring Boot e geração do projecto |
-| Arquitectura | Layered, Hexagonal, Clean e Modular Monolith |
+| Arquitectura | Layered, Hexagonal, Clean e Modular (packages num módulo Maven único; não JPMS) |
 | Estrutura | Selecção independente de Controller, Service, Repository, Entity, DTO, Mapper, Exception e Configuration |
 | Módulos | Payments, Webhooks, Idempotency, Notifications, Audit, Secure Uploads, MFA TOTP, WebAuthn, SSRF Protection, Password Breach Check, Field Encryption, Observability, Account Recovery, Resource Ownership e Supply Chain Security |
 | Pacotes adicionais | Selecção de dependências que o catálogo do Spring Initializr disponibiliza para a versão escolhida |
@@ -66,7 +66,7 @@ Confirma primeiro as versões disponíveis em jinit versions; a versão do exemp
 
 O utilizador escolhe três conjuntos independentes:
 
-1. **Arquitectura:** Layered, Hexagonal, Clean ou Modular Monolith.
+1. **Arquitectura:** Layered, Hexagonal, Clean ou Modular. A opção Modular organiza o projecto por packages num único módulo Maven; não gera `module-info.java` (JPMS) — ver `docs/MODULAR.md`.
 2. **Componentes estruturais:** controller, service, repository, entity, dto, mapper, exception e configuration. Os ficheiros são colocados nas pastas correspondentes à arquitectura escolhida.
 3. **Módulos e pacotes:** os módulos acrescentam funcionalidades, pastas, classes e dependências; --packages adiciona outros pacotes disponíveis no catálogo do Spring Initializr para a versão Spring Boot seleccionada.
 
@@ -74,11 +74,11 @@ Exemplo: seleccionar payments acrescenta automaticamente webhooks e idempotency,
 
 ### Pagamentos e webhooks
 
-O scaffold de Payments exige autenticação e uma base de dados. O endpoint exige Idempotency-Key, associa a reserva ao utilizador autenticado e armazena apenas um hash SHA-256 da chave. A inserção usa uma chave primária única para impedir reservas concorrentes da mesma chave. O gateway predefinido falha de forma segura: não confirma nem simula pagamentos concluídos.
+O scaffold de Payments exige autenticação e uma base de dados. O endpoint exige Idempotency-Key e gere o ciclo de vida da reserva (`IN_PROGRESS`, `SUCCEEDED`, `RETRYABLE_FAILURE`, `PERMANENT_FAILURE`, `UNKNOWN`) associado ao utilizador autenticado, com fingerprint SHA-256 do pedido, expiração da reserva e uma chave de idempotência estável para o fornecedor. A mesma chave com um pedido diferente é rejeitada; respostas `SUCCEEDED` são repetidas sem nova chamada ao gateway; falhas retentáveis permitem nova tentativa com a mesma chave; um resultado `UNKNOWN` é reconciliado antes de qualquer nova cobrança — nunca recarregado às cegas. O gateway predefinido falha de forma segura: não confirma nem simula pagamentos concluídos.
 
-O módulo Webhooks permite a rota de callback apenas quando o módulo está seleccionado. A rota exige assinatura HMAC-SHA256, timestamp dentro de uma janela de cinco minutos e ID do evento. O JInit guarda o ID e o hash do payload para deduplicação; não guarda o payload completo nem confirma por si só que o pagamento foi recebido.
+O módulo Webhooks permite a rota de callback apenas quando o módulo está seleccionado. A rota verifica a assinatura HMAC-SHA256 antes de confiar no payload, exige timestamp dentro de uma janela de cinco minutos e ID do evento, e guarda o ID com a impressão digital canónica do payload verificado (diferenças de formatação não contam como payload diferente). Uma repetição idêntica é um replay aceite sem repetir efeitos; o mesmo ID com dados diferentes é rejeitado com `409` e registado como conflito de segurança, sem substituir o evento original. O payload completo nunca é guardado.
 
-**Integração externa continua obrigatória:** implementa o adapter do fornecedor (por exemplo, o gateway efectivamente escolhido), confirma o formato real da assinatura, processa os eventos, reconcilia pagamentos server-to-server e define políticas de retenção. O scaffold de idempotência ainda precisa de expiração/limpeza, fingerprint do pedido e replay da resposta original para oferecer o comportamento completo esperado num sistema financeiro. Não uses o gateway de demonstração em produção.
+**Integração externa continua obrigatória:** implementa o adapter do fornecedor (por exemplo, o gateway efectivamente escolhido) reenviando a chave de idempotência estável em cada tentativa, confirma o formato real da assinatura, processa os eventos, reconcilia pagamentos server-to-server e define políticas de retenção. O comportamento interno de idempotência e de deduplicação de webhooks está coberto por testes no projecto gerado; nenhum fornecedor real foi exercitado sem credenciais. Não uses o gateway de demonstração em produção.
 
 ### Idioma do código gerado
 
@@ -91,7 +91,7 @@ O módulo Webhooks permite a rota de callback apenas quando o módulo está sele
     jinit start ./pagamentos-api --dry-run
     jinit start ./pagamentos-api --yes
 
-doctor verifica a toolchain, permissões, .env, manifesto, configuração de segurança, Docker/Compose, Redis, bases de dados e portas. doctor --fix aplica apenas reparações seguras conhecidas. start valida o projecto, prepara .env com consentimento, inicia os serviços de apoio necessários e executa o Maven Wrapper.
+doctor verifica a toolchain, permissões, .env, manifesto, configuração de segurança, Docker/Compose, Redis, bases de dados e portas. A verificação autenticada do Redis usa apenas credenciais do ambiente do processo (`REDIS_PASSWORD`); passwords guardadas no `.env` do projecto nunca são enviadas pelo diagnóstico. doctor --fix aplica apenas reparações seguras conhecidas. start valida o projecto, prepara .env com consentimento, inicia os serviços de apoio necessários e executa o Maven Wrapper.
 
 Para executar os testes do próprio JInit:
 
@@ -123,6 +123,7 @@ Consulta docs/INSTALLATION.md para os comandos e condições de instalação rem
 ## Documentação
 
 - docs/ARCHITECTURE.md — arquitectura do JInit.
+- docs/MODULAR.md — o que a arquitectura Modular é (packages num módulo Maven único) e porque não é JPMS.
 - docs/CLI_GUIDE.md — comandos e opções da CLI.
 - docs/I18N.md — convenções de português/inglês.
 - docs/INSTALLATION.md — instalação local/remota, actualização e remoção.

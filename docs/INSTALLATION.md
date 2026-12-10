@@ -65,7 +65,7 @@ Depois de uma instalação através dos launchers preparados:
 jinit update
 ```
 
-No Windows, o mesmo comando chama o actualizador PowerShell fora do processo principal para permitir substituir os ficheiros em uso. Ambos os actualizadores consultam a última Release, verificam o SHA-256 e a versão do executável, usam uma pasta temporária e mantêm uma cópia de recuperação durante a substituição. A actualização só é possível se houver uma Release mais recente publicada e acessível.
+No Windows, o mesmo comando chama o actualizador PowerShell fora do processo principal para permitir substituir os ficheiros em uso. Ambos os actualizadores consultam a última Release, verificam o SHA-256 e a versão do executável, rejeitam pacotes com caminhos ou ligações para fora da árvore de instalação, usam uma pasta temporária e mantêm uma cópia de recuperação durante a substituição. Se já estiveres na última versão, terminam sem descarregar nada. Em repositórios privados, o token (`JINIT_GITHUB_TOKEN`) é passado ao `curl` por um ficheiro de configuração temporário (permissões 600), nunca na linha de comandos. A actualização só é possível se houver uma Release publicada e acessível.
 
 Para remover uma instalação local:
 

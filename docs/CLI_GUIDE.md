@@ -73,7 +73,7 @@ Confirma as versões disponíveis em jinit versions; valores de exemplo não gar
 
 ### Arquitectura, componentes, módulos e pacotes
 
-A arquitectura define a organização geral: Layered, Hexagonal, Clean ou Modular Monolith. Separadamente, o utilizador pode seleccionar qualquer combinação dos componentes controller, service, repository, entity, dto, mapper, exception e configuration. O JInit coloca os ficheiros nas pastas próprias da arquitectura seleccionada.
+A arquitectura define a organização geral: Layered, Hexagonal, Clean ou Modular (packages num único módulo Maven; não JPMS — ver `docs/MODULAR.md`). Separadamente, o utilizador pode seleccionar qualquer combinação dos componentes controller, service, repository, entity, dto, mapper, exception e configuration. O JInit coloca os ficheiros nas pastas próprias da arquitectura seleccionada.
 
 Os módulos funcionais incluem:
 

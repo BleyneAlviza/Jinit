@@ -9,7 +9,7 @@
 | Area | What JInit provides |
 |---|---|
 | Spring Initializr | Official metadata, Boot-version-specific dependency catalog and project ZIP generation |
-| Architecture | Layered, Hexagonal, Clean and Modular Monolith |
+| Architecture | Layered, Hexagonal, Clean and Modular (packages in a single Maven module; not JPMS) |
 | Structure | Independent selection of Controller, Service, Repository, Entity, DTO, Mapper, Exception and Configuration |
 | Modules | Payments, Webhooks, Idempotency, Notifications, Audit, Secure Uploads, MFA TOTP, WebAuthn, SSRF Protection, Password Breach Check, Field Encryption, Observability, Account Recovery, Resource Ownership and Supply Chain Security |
 | Additional packages | Select other dependencies advertised by Spring Initializr for the selected Spring Boot version |
@@ -66,7 +66,7 @@ Check jinit versions first; the example version is not a promise that it will re
 
 The user makes three independent selections:
 
-1. **Architecture:** Layered, Hexagonal, Clean or Modular Monolith.
+1. **Architecture:** Layered, Hexagonal, Clean or Modular. The Modular option organises the project by packages in a single Maven module; it does not generate `module-info.java` (JPMS) — see `docs/MODULAR.md`.
 2. **Structural components:** controller, service, repository, entity, dto, mapper, exception and configuration. Generated files are placed in architecture-appropriate folders.
 3. **Modules and packages:** modules add features, folders, classes and known dependencies; --packages adds other dependencies available in the Spring Initializr catalog for the selected Spring Boot version.
 
@@ -74,11 +74,11 @@ For example, selecting payments automatically adds webhooks and idempotency, ena
 
 ### Payments and webhooks
 
-The Payments scaffold requires authentication and a database. Its endpoint requires Idempotency-Key, scopes the reservation to the authenticated subject and stores only a SHA-256 hash of the key. A unique primary-key insert prevents concurrent reservations of the same key. The default gateway fails safely: it does not confirm or simulate a completed payment.
+The Payments scaffold requires authentication and a database. Its endpoint requires Idempotency-Key and runs a reservation lifecycle (`IN_PROGRESS`, `SUCCEEDED`, `RETRYABLE_FAILURE`, `PERMANENT_FAILURE`, `UNKNOWN`) scoped to the authenticated subject, with a SHA-256 request fingerprint, reservation expiry and a stable provider idempotency key. The same key with a different request is rejected; `SUCCEEDED` responses replay without another gateway call; retryable failures may be retried with the same key; an `UNKNOWN` outcome is reconciled before any new charge — never blindly re-charged. The default gateway fails safely: it does not confirm or simulate a completed payment.
 
-The Webhooks module permits the callback route only when selected. The route requires an HMAC-SHA256 signature, a timestamp within a five-minute window and an event ID. JInit stores the event ID and payload hash for deduplication; it does not store the full payload or independently prove that a payment was received.
+The Webhooks module permits the callback route only when selected. The route verifies the HMAC-SHA256 signature before trusting the payload, requires a timestamp within a five-minute window and an event ID, and stores the ID with a canonical fingerprint of the verified payload (formatting differences do not count as a different payload). An identical repeat is an accepted replay with no repeated side effects; the same ID with different data is rejected with `409` and recorded as a security conflict, never replacing the original event. The full payload is never stored.
 
-**External integration is still required:** implement the chosen provider adapter, confirm the provider's actual signing format, process provider events, reconcile payments server-to-server and define retention policies. The idempotency scaffold still needs expiry/cleanup, request fingerprinting and original-response replay to provide the complete behaviour expected in a financial system. Do not use the demonstration gateway in production.
+**External integration is still required:** implement the chosen provider adapter forwarding the stable idempotency key on every attempt, confirm the provider's actual signing format, process provider events, reconcile payments server-to-server and define retention policies. The internal idempotency and webhook deduplication behaviour is covered by generated-project tests; no real provider was exercised without credentials. Do not use the demonstration gateway in production.
 
 ### Generated code language
 
@@ -91,7 +91,7 @@ The Webhooks module permits the callback route only when selected. The route req
     jinit start ./payments-api --dry-run
     jinit start ./payments-api --yes
 
-doctor checks the toolchain, permissions, .env, manifest, security configuration, Docker/Compose, Redis, databases and ports. doctor --fix applies only known safe repairs. start validates the project, prepares .env with consent, starts required support services and runs the Maven Wrapper.
+doctor checks the toolchain, permissions, .env, manifest, security configuration, Docker/Compose, Redis, databases and ports. Authenticated Redis verification uses only credentials from the process environment (`REDIS_PASSWORD`); passwords stored in the project `.env` are never sent by diagnostics. doctor --fix applies only known safe repairs. start validates the project, prepares .env with consent, starts required support services and runs the Maven Wrapper.
 
 Run JInit's own tests and packaging scripts:
 
@@ -123,6 +123,7 @@ See docs/INSTALLATION.md for remote installation commands and requirements. Do n
 ## Documentation
 
 - docs/ARCHITECTURE.md — JInit architecture.
+- docs/MODULAR.md — what the Modular architecture is (packages in a single Maven module) and why it is not JPMS.
 - docs/CLI_GUIDE.md — CLI commands and options.
 - docs/I18N.md — Portuguese/English conventions.
 - docs/INSTALLATION.md — local/remote installation, updates and removal.
