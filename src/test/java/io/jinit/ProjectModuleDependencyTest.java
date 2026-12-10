@@ -23,11 +23,12 @@ class ProjectModuleDependencyTest {
         ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
         ProjectConfig config = builder.configFromOptions(Map.of(
                 "--modules", "webhooks",
+                "--package", "ao.demo.webhooks",
                 "--db", "h2"), "21", "4.2.0");
         JInit.applySecureBaseline(config, temp, JInit.dependenciesFor(config));
 
         String security = Files.readString(temp.resolve(
-                "src/main/java/ao/tech360/api/config/security/SecurityConfig.java"));
+                "src/main/java/ao/demo/webhooks/config/security/SecurityConfig.java"));
         assertTrue(security.contains("/api/webhooks/**"));
         assertTrue(security.contains(".requestMatchers(\"/api/webhooks/**\").permitAll()") ||
                 security.contains("\"/api/webhooks/**\""));
