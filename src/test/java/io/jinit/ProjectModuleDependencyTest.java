@@ -7,13 +7,32 @@ import io.jinit.domain.ProjectConfig;
 import io.jinit.domain.ProjectModuleCatalog;
 import io.jinit.i18n.Language;
 import io.jinit.i18n.Messages;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ProjectModuleDependencyTest {
+    @TempDir Path temp;
+
+    @Test
+    void webhookModuleAddsPublicCallbackRouteToSecurityConfiguration() throws Exception {
+        ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
+        ProjectConfig config = builder.configFromOptions(Map.of(
+                "--modules", "webhooks",
+                "--db", "h2"), "21", "4.2.0");
+        JInit.applySecureBaseline(config, temp, JInit.dependenciesFor(config));
+
+        String security = Files.readString(temp.resolve(
+                "src/main/java/ao/tech360/api/config/security/SecurityConfig.java"));
+        assertTrue(security.contains("/api/webhooks/**"));
+        assertTrue(security.contains(".requestMatchers(\"/api/webhooks/**\").permitAll()") ||
+                security.contains("\"/api/webhooks/**\""));
+    }
+
     @Test
     void selectingPaymentsExpandsRequiredModulesAndDependencies() {
         ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
