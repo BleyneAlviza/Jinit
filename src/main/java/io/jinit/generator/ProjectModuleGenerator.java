@@ -311,7 +311,9 @@ public final class ProjectModuleGenerator {
                 import java.security.MessageDigest;
                 import java.security.NoSuchAlgorithmException;
                 import org.springframework.dao.DataIntegrityViolationException;
+                import org.springframework.http.HttpStatus;
                 import org.springframework.stereotype.Service;
+                import org.springframework.web.server.ResponseStatusException;
                 @Service
                 public class IdempotencyService {
                     private final IdempotencyRecordRepository repository;
@@ -323,8 +325,13 @@ public final class ProjectModuleGenerator {
                      * Only a namespaced SHA-256 digest is stored; the client key is never persisted.
                      */
                     public boolean %s(String namespace, String key) {
-                        if (namespace == null || !namespace.matches("[a-z][a-z0-9._-]{0,63}")
-                                || key == null || !key.matches("[A-Za-z0-9._~-]{16,128}")) return false;
+                        if (namespace == null || namespace.isBlank() || namespace.length() > 160
+                                || namespace.chars().anyMatch(Character::isISOControl)) {
+                            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "%s");
+                        }
+                        if (key == null || !key.matches("[A-Za-z0-9._~-]{16,128}")) {
+                            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "%s");
+                        }
                         try {
                             byte[] digest = MessageDigest.getInstance("SHA-256")
                                     .digest((namespace + ":" + key).getBytes(StandardCharsets.UTF_8));
@@ -338,7 +345,9 @@ public final class ProjectModuleGenerator {
                         }
                     }
                 }
-                """.formatted(basePackage, pt ? "reservar" : "reserve"));
+                """.formatted(basePackage, pt ? "reservar" : "reserve",
+                pt ? "Namespace de idempotência inválido" : "Invalid idempotency namespace",
+                pt ? "Idempotency-Key deve conter entre 16 e 128 caracteres seguros" : "Idempotency-Key must contain 16 to 128 safe characters"));
     }
 
     private static void notifications(String p, Path root, boolean pt) throws IOException {
