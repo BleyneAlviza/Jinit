@@ -216,18 +216,25 @@ public final class ProjectModuleGenerator {
                 """.formatted(basePackage));
         write(base.resolve("IdempotencyService.java"), """
                 package %s;
+                import org.springframework.dao.DataIntegrityViolationException;
                 import org.springframework.stereotype.Service;
-                import org.springframework.transaction.annotation.Transactional;
                 @Service
                 public class IdempotencyService {
                     private final IdempotencyRecordRepository repository;
                     public IdempotencyService(IdempotencyRecordRepository repository) { this.repository = repository; }
-                    @Transactional
+                    /**
+                     * A unique primary key makes the insert the atomic claim operation.
+                     * Do not put an outer transaction around this method: a duplicate insert
+                     * must roll back independently before it is reported as an existing key.
+                     */
                     public boolean %s(String key) {
                         if (key == null || key.isBlank() || key.length() > 128) return false;
-                        if (repository.existsById(key)) return false;
-                        repository.save(new IdempotencyRecord(key));
-                        return true;
+                        try {
+                            repository.saveAndFlush(new IdempotencyRecord(key));
+                            return true;
+                        } catch (DataIntegrityViolationException duplicate) {
+                            return false;
+                        }
                     }
                 }
                 """.formatted(basePackage, pt ? "reservar" : "reserve"));
