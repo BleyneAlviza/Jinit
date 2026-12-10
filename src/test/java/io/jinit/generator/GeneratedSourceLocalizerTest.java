@@ -56,6 +56,7 @@ class GeneratedSourceLocalizerTest {
         assertTrue(service.contains("public AuthResponse iniciarSessao("));
         assertTrue(service.contains("outcome.resposta()"));
         assertTrue(service.contains("outcome.rejeitado()"));
+        assertTrue(service.contains("RefreshOutcome.recusado()"));
         assertTrue(service.contains("private record RefreshOutcome(AuthResponse resposta, boolean rejeitado)"));
         assertFalse(service.contains("outcome.criarResposta()"));
         assertFalse(service.contains("outcome.isRejected()"));
