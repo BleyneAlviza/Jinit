@@ -489,7 +489,6 @@ public final class ProjectModuleGenerator {
                       - uses: gitleaks/gitleaks-action@v3
                         env:
                           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                          # Organizations may need a Gitleaks license secret.
                           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
                   codeql:
