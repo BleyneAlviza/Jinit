@@ -479,6 +479,7 @@ final class ProjectConfigBuilder {
             throw new IllegalArgumentException(msg.get("error.invalidBcrypt"));
         }
         ProjectModuleCatalog.validate(c.selectedModules(), c.selectedComponents());
+        ProjectModuleCatalog.validatePackages(c.selectedPackages());
         if (c.selectedModules().contains("mfa-totp") && !c.authenticationEnabled()) {
             throw new IllegalArgumentException(msg.get("error.moduleRequiresAuthentication"));
         }
@@ -522,6 +523,9 @@ final class ProjectConfigBuilder {
         if (List.of("postgres", "mysql").contains(c.database())) dependencies.add("h2");
         if (c.authenticationEnabled() && !dependencies.contains("data-jpa")) dependencies.add("data-jpa");
         for (String dependency : ProjectModuleCatalog.dependencies(c.selectedModules())) {
+            if (!dependencies.contains(dependency)) dependencies.add(dependency);
+        }
+        for (String dependency : c.selectedPackages()) {
             if (!dependencies.contains(dependency)) dependencies.add(dependency);
         }
         return dependencies;
