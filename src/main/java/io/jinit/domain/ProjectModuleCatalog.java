@@ -51,6 +51,35 @@ public final class ProjectModuleCatalog {
     public static List<Choice> moduleChoices(Messages messages) { return MODULES.stream().map(Definition::choice).toList(); }
     public static List<Choice> componentChoices(Messages messages) { return COMPONENTS; }
 
+    /** Returns optional Spring Initializr packages advertised by the current metadata catalogue. */
+    public static List<Choice> packageChoices(Set<String> available) {
+        Set<String> generatedElsewhere = Set.of(
+                "web", "validation", "security", "actuator", "oauth2-resource-server",
+                "data-jpa", "postgresql", "mysql", "h2");
+        if (available == null) return List.of();
+        return available.stream()
+                .filter(id -> id != null && id.matches("[a-z][a-z0-9-]{0,63}"))
+                .filter(id -> !generatedElsewhere.contains(id))
+                .sorted()
+                .map(id -> new Choice(id, "literal:" + id, "menu.multiselect.packageDescription"))
+                .toList();
+    }
+
+    /** Parses explicit package IDs; the selected Spring Boot catalog validates availability later. */
+    public static Set<String> parsePackages(String value) {
+        LinkedHashSet<String> selected = new LinkedHashSet<>();
+        if (value == null || value.isBlank() || value.strip().equalsIgnoreCase("none")) return Set.of();
+        for (String raw : value.split("[,;]")) {
+            String id = raw.strip().toLowerCase(Locale.ROOT);
+            if (id.isBlank() || id.equals("none")) continue;
+            if (!id.matches("[a-z][a-z0-9-]{0,63}")) {
+                throw new IllegalArgumentException("Invalid Spring Initializr package ID: " + id);
+            }
+            selected.add(id);
+        }
+        return Set.copyOf(selected);
+    }
+
     public static Set<String> parse(String value) {
         return parseValues(value, MODULES.stream().map(d -> d.choice().id()).collect(java.util.stream.Collectors.toSet()));
     }
