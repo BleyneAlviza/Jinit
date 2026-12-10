@@ -497,7 +497,6 @@ public final class ProjectModuleGenerator {
                     runs-on: ubuntu-latest
                     permissions:
                       contents: read
-                      security-events: write
                       actions: read
                     steps:
                       - uses: actions/checkout@v7
@@ -512,13 +511,20 @@ public final class ProjectModuleGenerator {
                           build-mode: manual
                       - run: mvn --batch-mode --no-transfer-progress -DskipTests compile
                       - uses: github/codeql-action/analyze@v4
+                        with:
+                          upload: never
+                          output: codeql-results
+                      - uses: actions/upload-artifact@v4
+                        if: always() && hashFiles('codeql-results/**/*.sarif') != ''
+                        with:
+                          name: codeql-sarif
+                          path: codeql-results/
 
                   dependencies:
                     name: Trivy dependency and configuration scan
                     runs-on: ubuntu-latest
                     permissions:
                       contents: read
-                      security-events: write
                     steps:
                       - uses: actions/checkout@v7
                       - uses: aquasecurity/trivy-action@0.36.0
@@ -530,12 +536,11 @@ public final class ProjectModuleGenerator {
                           output: trivy-results.sarif
                           severity: HIGH,CRITICAL
                           exit-code: '1'
-                      - name: Upload Trivy SARIF
-                        if: ${{ always() && hashFiles('trivy-results.sarif') != '' }}
-                        uses: github/codeql-action/upload-sarif@v4
+                      - uses: actions/upload-artifact@v4
+                        if: always() && hashFiles('trivy-results.sarif') != ''
                         with:
-                          sarif_file: trivy-results.sarif
-                          category: trivy
+                          name: trivy-sarif
+                          path: trivy-results.sarif
                       - name: Generate CycloneDX SBOM
                         if: always()
                         uses: aquasecurity/trivy-action@0.36.0
