@@ -3,8 +3,8 @@
 ## Requisitos
 
 - JDK 21+ para compilar a CLI a partir do código-fonte e criar pacotes de plataforma.
-- Runtime Java 21+ para executar directamente um JAR pré-compilado.
-- Os pacotes de app-image Linux e Windows incluem um runtime próprio e não exigem Java instalado no computador anfitrião.
+- Runtime Java 21+ apenas para executar directamente um JAR pré-compilado.
+- As app-images Linux e Windows incluem um runtime próprio e não exigem Java instalado no computador anfitrião.
 - Acesso à Internet para gerar projectos através do Spring Initializr.
 - Maven 3.9+ para executar a suite JUnit do JInit; os projectos gerados incluem Maven Wrapper.
 - Docker é opcional e só é necessário quando o projecto gerado escolhe serviços em contentores.
@@ -47,7 +47,7 @@ Instalação por utilizador:
 jinit --version
 ```
 
-O instalador coloca o launcher em `~/.local/bin/jinit`, o JAR em `~/.local/lib/jinit` e acrescenta `~/.local/bin` ao `~/.bashrc` ou `~/.zshrc`. Para actualizar o terminal actual sem o fechar:
+O instalador coloca o launcher em `~/.local/bin/jinit`, a app-image com runtime em `~/.local/lib/jinit/app` e acrescenta `~/.local/bin` ao `~/.bashrc` ou `~/.zshrc`. Se o tarball ainda não existir, tenta construí-lo com `scripts/package.sh` (JDK 21+ e `jpackage`). Depois da instalação, não precisas de Java separado no PATH. Para actualizar o terminal actual sem o fechar:
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
