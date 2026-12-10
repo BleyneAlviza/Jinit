@@ -66,7 +66,9 @@ public final class ScaffoldComponentGenerator {
             if (location == null) throw new IllegalArgumentException("Unknown scaffold component: " + component);
             String packageSuffix = location.folder().replace('/', '.');
             String targetPackage = packageSuffix.isBlank() ? basePackage : basePackage + "." + packageSuffix;
-            Path target = root.resolve("src/main/java").resolve(relativePath(config, component));
+            Path target = root.resolve("src/main/java")
+                    .resolve(basePackage.replace('.', '/'))
+                    .resolve(relativePath(config, component));
             String source = switch (component) {
                 case "controller" -> controller(targetPackage, pt);
                 case "service" -> service(targetPackage, pt);
