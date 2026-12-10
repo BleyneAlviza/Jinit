@@ -15,11 +15,11 @@ Princípio: **Seguro por omissão. Configurável por desenho. Fácil de entender
 | Versões Spring Boot | Consulta versões suportadas e predefinição recomendada pelo Initializr |
 | Arquitecturas | Layered, Hexagonal, Clean e Modular |
 | Perfis de segurança | Development, Standard, Strict e Custom |
-| Base de dados | PostgreSQL, H2 e nenhuma |
+| Base de dados | PostgreSQL, MySQL, H2 e nenhuma |
 | Docker | Compose, Dockerfile com Java alinhado, `.dockerignore`, `.env.example` e perfil Docker |
 | Autenticação | Registo, login, JWT, refresh-token rotativo, logout e RBAC básico |
 | Diagnóstico e arranque | `doctor`, `doctor --fix`, `verify`, `start` e `self-test` |
-| Instalação | Launcher Linux com runtime incluído, instalação no PATH e pacote de código-fonte |
+| Instalação | App-image Linux/Windows com runtime incluído, instalação por utilizador no PATH e pacote de código-fonte |
 
 MFA, recuperação de password, verificação de email, OAuth2/OIDC e `jinit update` ainda não estão implementados.
 
@@ -27,7 +27,7 @@ MFA, recuperação de password, verificação de email, OAuth2/OIDC e `jinit upd
 
 - Para compilar o JInit a partir do código-fonte: JDK 21 ou superior.
 - Para executar um JAR pré-compilado ou a instalação no PATH: runtime Java 21 ou superior (JRE ou JDK).
-- A distribuição Linux `jpackage` inclui o seu próprio runtime; não exige Java instalado no sistema anfitrião.
+- As app-images Linux e Windows criadas por `jpackage` incluem o seu próprio runtime; não exigem Java instalado no anfitrião.
 - Para gerar projectos: acesso à Internet para `start.spring.io`.
 - Para compilar o projecto gerado: o JDK seleccionado e acesso ao Maven Central.
 - Docker é opcional. Redis, PostgreSQL e MySQL podem ser executados fora do Docker, se escolhidos.
@@ -110,26 +110,26 @@ O JInit torna `mvnw` executável quando extrai o Starter ZIP. Se copiares o proj
 
 ## Pacotes de distribuição
 
-O empacotamento produz exactamente dois artefactos em `dist/`:
+A fase de empacotamento disponibiliza três artefactos de plataforma/código-fonte:
 
-- `jinit-0.6.0-SNAPSHOT-linux.tar.gz` — launcher com runtime Java incluído para Linux;
-- `jinit-0.6.0-SNAPSHOT-source.zip` — código-fonte completo, scripts e documentação.
+- `jinit-0.7.0-SNAPSHOT-linux.tar.gz` — app-image Linux com runtime Java incluído;
+- `jinit-0.7.0-SNAPSHOT-windows-x64.zip` — app-image Windows x64 com `jinit.exe` e runtime Java incluído;
+- `jinit-0.7.0-SNAPSHOT-source.zip` — código-fonte completo, scripts e documentação.
+
+No Linux, extrai e executa:
 
 ```bash
-tar -xzf jinit-0.6.0-SNAPSHOT-linux.tar.gz
+tar -xzf jinit-0.7.0-SNAPSHOT-linux.tar.gz
 ./jinit/bin/jinit --version
-
-unzip jinit-0.6.0-SNAPSHOT-source.zip -d jinit-source
-cd jinit-source
-./scripts/build.sh
-./scripts/package.sh
 ```
 
-O script de empacotamento verifica a extracção dos dois arquivos, a permissão de execução dos scripts, a presença dos ficheiros essenciais e a ausência de `.env`; aborta se alguma verificação falhar. O pacote de código-fonte também foi extraído e reconstruído com `scripts/build.sh` durante a validação.
+No Windows, usa `scripts/package-windows.ps1` para criar a app-image e `scripts/install.ps1` para instalar o comando global `jinit` no PATH do utilizador. O ZIP, por si só, contém o executável e o runtime; o script configura a instalação.
 
-## Estado de validação
+O empacotamento valida a extração, o launcher, os ficheiros essenciais e a ausência de `.env` nos artefactos. Os pacotes são específicos do sistema operativo e arquitectura em que foram construídos.
 
-Validação local de 0.6.0-SNAPSHOT, executada nesta branch sem push:
+## Validação de base herdada da 0.6.0
+
+**Nota:** os resultados abaixo pertencem à validação local da 0.6.0-SNAPSHOT e não representam a aprovação completa da 0.7.0. Para o estado actual da fase 7, consulta `docs/BUILD-STATUS.md` e a CI da branch `feat/0.7.0`.
 
 - CLI JInit: **108 testes JUnit, 0 falhas, 0 erros e 0 ignorados** em JDK 21.0.13.1 e Zulu JDK 25.0.1; `BUILD SUCCESS` nos dois runtimes.
 - Self-test offline: **63 verificações passaram** em JDK 21 e JDK 25; o JInit continua compilado com `--release 21`.
@@ -138,7 +138,7 @@ Validação local de 0.6.0-SNAPSHOT, executada nesta branch sem push:
 - Java 25 + Docker/PostgreSQL/Redis/JWT: as quatro arquitecturas passaram `clean verify` com **21 testes cada (84)**, usando Zulu JDK 25.0.1. Os contentores não foram iniciados.
 - Autenticação Java 21: as quatro arquitecturas passaram **21 testes cada (84)**; as quatro arrancaram e responderam a registo, login, `/api/auth/me` e refresh com 200, e `/api/admin/ping` com 403 para `ROLE_USER`.
 - Docker: quatro `compose.yaml` analisados estaticamente (YAML, serviços, healthchecks, portas loopback, volumes e segredos obrigatórios); os Dockerfiles usam `ARG JAVA_VERSION` igual ao projecto. `jinit doctor` confirmou Docker **29.1.3** e Docker Compose **v5.5.1**, com daemon acessível. As imagens Maven/Temurin 17, 21 e 25 existem no Docker Hub.
-- Empacotamento: `scripts/package.sh` produz os dois artefactos `jinit-0.6.0-SNAPSHOT-*`; o resultado final está em `docs/TEST_REPORT.md`.
+- Empacotamento da 0.6.0: `scripts/package.sh` produzia artefactos Linux e código-fonte; a distribuição Windows foi adicionada na 0.7.0.
 
 Não executado / bloqueado: `docker compose up`, criação de contentores, ligação real a PostgreSQL/Redis, `docker compose config` pela CLI (o harness bloqueia comandos Docker directos; a configuração foi validada com parser YAML) e SDKMAN real. Java 27 não foi compilado; a geração Docker para Java 27 é recusada porque ainda não existe a imagem Maven oficial correspondente.
 
