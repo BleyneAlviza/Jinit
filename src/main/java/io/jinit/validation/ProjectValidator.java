@@ -103,6 +103,15 @@ public final class ProjectValidator {
             };
             requireFile(expected, "");
         }
+        if (config.selectedModules().contains("webhooks")) {
+            requireFile(javaRoot.resolve("modules/webhooks/WebhookEvent.java"), "");
+            requireFile(javaRoot.resolve("modules/webhooks/WebhookEventRepository.java"), "");
+            requireFile(javaRoot.resolve("modules/webhooks/WebhookEventStore.java"), "");
+        }
+        if (config.selectedModules().contains("payments")) {
+            requireFile(javaRoot.resolve("modules/payments/application/PaymentService.java"), "");
+            requireFile(javaRoot.resolve("modules/payments/infrastructure/UnconfiguredPaymentGateway.java"), "");
+        }
         for (String selected : config.selectedComponents()) {
             try {
                 requireFile(javaRoot.resolve(ScaffoldComponentGenerator.relativePath(config, selected)), "");
