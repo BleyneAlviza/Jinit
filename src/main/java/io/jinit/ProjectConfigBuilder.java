@@ -471,6 +471,9 @@ final class ProjectConfigBuilder {
         if (c.selectedModules().contains("mfa-totp") && !c.authenticationEnabled()) {
             throw new IllegalArgumentException(msg.get("error.moduleRequiresAuthentication"));
         }
+        if (c.selectedModules().contains("account-recovery") && !c.authenticationEnabled()) {
+            throw new IllegalArgumentException(msg.get("error.moduleRequiresAuthentication"));
+        }
         if (c.selectedModules().contains("webauthn") && !c.authenticationEnabled()) {
             throw new IllegalArgumentException(msg.get("error.moduleRequiresAuthentication"));
         }
