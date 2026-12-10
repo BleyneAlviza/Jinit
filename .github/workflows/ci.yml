@@ -56,7 +56,7 @@ jobs:
             --modules payments,account-recovery,resource-ownership,supply-chain-security,notifications,audit,secure-uploads,mfa-totp,webauthn,ssrf-protection,password-breach-check,field-encryption,observability \
             --packages lombok \
             --output "$PROJECT_DIR"
-          cd "$PROJECT_DIR"
+          cd "$PROJECT_DIR/jinit-modules-check"
           bash ./mvnw --batch-mode --no-transfer-progress clean verify
       - name: Package Linux distribution and verify bundled runtime
         run: bash scripts/package.sh
