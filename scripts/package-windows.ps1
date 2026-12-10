@@ -23,6 +23,7 @@ if (-not (Test-Path (Join-Path $appImage "jinit.exe"))) { throw "Windows app ima
 Copy-Item (Join-Path $root "README.md") $appImage -Force
 Copy-Item (Join-Path $root "README.en.md") $appImage -Force
 Copy-Item (Join-Path $root "LICENSE") $appImage -Force
+Copy-Item (Join-Path $PSScriptRoot "update.ps1") $appImage -Force
 $archive = Join-Path $dist "jinit-$version-windows-x64.zip"
 if (Test-Path $archive) { Remove-Item $archive -Force }
 Compress-Archive -Path (Join-Path $appImage "*") -DestinationPath $archive -CompressionLevel Optimal
