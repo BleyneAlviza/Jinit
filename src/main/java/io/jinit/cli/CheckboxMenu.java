@@ -271,8 +271,10 @@ public final class CheckboxMenu {
                     String[] dimensions = size.trim().split("\\s+");
                     if (dimensions.length == 2) return Math.max(50, Integer.parseInt(dimensions[1]));
                 }
-            } catch (IOException | InterruptedException ignored) {
-                if (Thread.currentThread().isInterrupted()) Thread.currentThread().interrupt();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } catch (IOException ignored) {
+                // Fall back to COLUMNS or the conservative default outside a working TTY.
             }
         }
         String value = System.getenv("COLUMNS");
