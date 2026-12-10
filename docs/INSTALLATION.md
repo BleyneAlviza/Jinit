@@ -92,4 +92,4 @@ Não cries a tag `v1.0.0` enquanto os testes funcionais da versão final não es
 - A aplicação gerada inclui Maven Wrapper para Unix e Windows.
 - Nunca partilhes nem comites `.env`; usa os scripts de bootstrap para gerar segredos locais.
 
-A geração consulta o Spring Initializr. A presença de um módulo no projecto não significa que integrações externas (pagamentos, SMTP, antivirus, KMS ou WebAuthn) estejam activas ou certificadas; configura o fornecedor e executa os testes de integração antes de produção.
+A geração consulta o Spring Initializr. Os módulos Account Recovery, Resource Ownership e Supply Chain Security adicionam, respectivamente, tokens de recuperação de utilização única, contratos/checklists de autorização por propriedade e workflows de análise/actualização. A presença de um módulo no projecto não significa que integrações externas (pagamentos, SMTP, antivirus, KMS ou WebAuthn) estejam activas ou certificadas; configura o fornecedor e executa os testes de integração antes de produção.
