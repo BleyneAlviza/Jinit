@@ -41,9 +41,9 @@ class ProjectModuleDependencyTest {
         assertTrue(config.selectedPackages().containsAll(Set.of("lombok", "mapstruct")));
         assertTrue(JInit.dependenciesFor(config).containsAll(Set.of("lombok", "mapstruct")));
         String manifest = JInit.manifest(config, JInit.dependenciesFor(config));
-        assertTrue(manifest.contains("\\"selectedPackages\\": ["));
-        assertTrue(manifest.contains("\\"lombok\\""));
-        assertTrue(manifest.contains("\\"mapstruct\\""));
+        assertTrue(manifest.contains("\"selectedPackages\": ["));
+        assertTrue(manifest.contains("\"lombok\""));
+        assertTrue(manifest.contains("\"mapstruct\""));
     }
 
     @Test
