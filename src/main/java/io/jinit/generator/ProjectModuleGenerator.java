@@ -46,7 +46,7 @@ public final class ProjectModuleGenerator {
 
                 public record PaymentRequest(
                     @NotBlank @Size(max = 100) String orderReference,
-                    @Positive BigDecimal amount,
+                    @NotNull @Positive BigDecimal amount,
                     @NotBlank @Pattern(regexp = "^[A-Z]{3}$") String currency) { }
                 """.formatted(basePackage));
         write(base.resolve("domain/PaymentResult.java"), """
