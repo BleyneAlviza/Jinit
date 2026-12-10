@@ -517,16 +517,17 @@ public final class JInit {
             return 2;
         }
         String manifestText = Files.readString(manifest);
-        boolean dockerRequired = manifestText.matches("(?s).*\"docker\"\s*:\s*true.*")
-                && (manifestText.matches("(?s).*\"database\"\s*:\s*\"postgres\".*")
-                || manifestText.matches("(?s).*\"redis\"\s*:\s*true.*"));
+        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        boolean dockerRequired = manifestText.matches("(?s).*\"docker\"\\s*:\\s*true.*")
+                && (manifestText.matches("(?s).*\"database\"\\s*:\\s*\"(postgres|mysql)\".*")
+                || manifestText.matches("(?s).*\"redis\"\\s*:\\s*true.*"));
         boolean envMissing = !Files.isRegularFile(root.resolve(".env"), java.nio.file.LinkOption.NOFOLLOW_LINKS);
 
         if (dryRun) {
             System.out.println("[start] " + msg.get("start.dryRun"));
             if (envMissing) System.out.println("  " + msg.get("start.envPrompt"));
             if (dockerRequired && !noDocker) System.out.println("  docker compose up -d");
-            System.out.println("  ./mvnw spring-boot:run");
+            System.out.println(windows ? "  jinit start ." : "  ./mvnw spring-boot:run");
             return 0;
         }
 
@@ -535,7 +536,8 @@ public final class JInit {
                 System.err.println("[jinit] " + msg.get("diag.envExampleMissing", ".env.example"));
                 return 3;
             }
-            if (!Files.isRegularFile(root.resolve("scripts/bootstrap-env.sh"))) {
+            Path bootstrap = root.resolve(windows ? "scripts/bootstrap-env.ps1" : "scripts/bootstrap-env.sh");
+            if (!Files.isRegularFile(bootstrap)) {
                 System.err.println("[jinit] " + msg.get("start.noBootstrap"));
                 return 3;
             }
@@ -544,7 +546,9 @@ public final class JInit {
                 System.out.println("[start] " + msg.get("start.cancelled"));
                 return 3;
             }
-            int created = runProcess(root, List.of("bash", "scripts/bootstrap-env.sh"));
+            int created = windows
+                    ? runProcess(root, List.of("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/bootstrap-env.ps1"))
+                    : runProcess(root, List.of("bash", "scripts/bootstrap-env.sh"));
             if (created != 0) {
                 System.err.println("[jinit] " + msg.get("start.envFailed", Integer.toString(created)));
                 return 3;
@@ -559,7 +563,7 @@ public final class JInit {
                 boolean accepted = yes || new Menu(Console.system(), msg).yesNo(msg.get("start.dockerPrompt"), true);
                 if (accepted) {
                     System.out.println("[start] " + msg.get("start.dockerStarting"));
-                    int started = runProcess(root, List.of("docker", "compose", "up", "-d"));
+                    int started = runProjectProcess(root, List.of("docker", "compose", "up", "-d"));
                     if (started != 0) {
                         System.err.println("[jinit] " + msg.get("start.dockerFailed", Integer.toString(started)));
                         return 3;
@@ -580,14 +584,15 @@ public final class JInit {
         }
         if (noDocker && dockerRequired) System.out.println("[start] " + msg.get("start.dockerSkipped"));
 
-        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
         Path wrapper = root.resolve(windows ? "mvnw.cmd" : "mvnw");
         if (!Files.isRegularFile(wrapper)) {
             System.err.println("[jinit] " + msg.get("start.noWrapper"));
             return 3;
         }
         System.out.println("[start] " + msg.get("start.running", root.toString()));
-        int exit = runProcess(root, List.of(windows ? "mvnw.cmd" : "./mvnw", "spring-boot:run"));
+        int exit = windows
+                ? runProjectProcess(root, List.of("cmd.exe", "/c", "mvnw.cmd", "spring-boot:run"))
+                : runProjectProcess(root, List.of("./mvnw", "spring-boot:run"));
         System.out.println("[start] " + msg.get("start.exit", Integer.toString(exit)));
         return exit;
     }
@@ -620,6 +625,29 @@ public final class JInit {
     private static int runProcess(Path directory, List<String> command) throws IOException, InterruptedException {
         Process process = new ProcessBuilder(command).directory(directory.toFile()).inheritIO().start();
         return process.waitFor();
+    }
+
+    /** Loads generated .env values into a child process without printing secrets or mutating the parent shell. */
+    private static int runProjectProcess(Path directory, List<String> command) throws IOException, InterruptedException {
+        ProcessBuilder builder = new ProcessBuilder(command).directory(directory.toFile()).inheritIO();
+        Path envFile = directory.resolve(".env");
+        if (Files.isRegularFile(envFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            Map<String, String> environment = builder.environment();
+            for (String line : Files.readAllLines(envFile, StandardCharsets.UTF_8)) {
+                String entry = line.strip();
+                if (entry.isEmpty() || entry.startsWith("#")) continue;
+                int separator = entry.indexOf('=');
+                if (separator <= 0) continue;
+                String key = entry.substring(0, separator).strip();
+                String value = entry.substring(separator + 1).strip();
+                if (value.length() >= 2 && ((value.startsWith("\"") && value.endsWith("\""))
+                        || (value.startsWith("'") && value.endsWith("'")))) {
+                    value = value.substring(1, value.length() - 1);
+                }
+                if (key.matches("[A-Za-z_][A-Za-z0-9_]*")) environment.putIfAbsent(key, value);
+            }
+        }
+        return builder.start().waitFor();
     }
 
     private static void create(Map<String, String> options) throws Exception {
@@ -696,13 +724,21 @@ public final class JInit {
         System.out.println("\n" + msg.get("created", target));
         System.out.println("\n" + msg.get("next.steps"));
         System.out.println("  cd " + config.name());
-        System.out.println("  ./scripts/bootstrap-env.sh");
-        if (config.docker() && (config.usesRedis() || config.database().equals("postgres"))) System.out.println("  docker compose up -d");
+        boolean windowsHost = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        System.out.println(windowsHost ? "  .\\scripts\\bootstrap-env.ps1" : "  ./scripts/bootstrap-env.sh");
+        if (config.docker() && (config.usesRedis() || List.of("postgres", "mysql").contains(config.database()))) System.out.println("  docker compose up -d");
         if (!config.docker() && config.usesRedis()) System.out.println(msg.get("next.redisExternal"));
-        if (!config.docker() && config.database().equals("postgres")) System.out.println(msg.get("next.postgresExternal"));
-        System.out.println("  set -a && . ./.env && set +a");
-        System.out.println("  ./mvnw verify");
-        System.out.println("  ./mvnw spring-boot:run");
+        if (!config.docker() && List.of("postgres", "mysql").contains(config.database())) {
+            String key = config.database().equals("mysql") ? "next.mysqlExternal" : "next.postgresExternal";
+            System.out.println(msg.get(key));
+        }
+        if (windowsHost) {
+            System.out.println("  jinit start .");
+        } else {
+            System.out.println("  set -a && . ./.env && set +a");
+            System.out.println("  ./mvnw verify");
+            System.out.println("  ./mvnw spring-boot:run");
+        }
         System.out.println("\n" + msg.get("note.network"));
     }
 
@@ -766,12 +802,22 @@ public final class JInit {
         write(testRoot.resolve("config/security/JwtKeyRotationTest.java"), jwtRotationTest(c.packageName()));
         write(testRoot.resolve("architecture/SecurityBaselineStructureTest.java"), securityStructureTest(c.packageName(), rateLimitClassName(c), c.usesRedis(), "\"" + c.architecture() + "\""));
 
-        write(root.resolve("src/main/resources/application.yml"), applicationYml(c, dependencies));
-        // Initializr may return application.yaml; this generator owns application.yml, so remove the duplicate source.
-        Files.deleteIfExists(root.resolve("src/main/resources/application.yaml"));
-        Files.deleteIfExists(root.resolve("src/main/resources/application.properties"));
+        Path mainResources = root.resolve("src/main/resources");
+        if (c.docker()) {
+            write(mainResources.resolve("application.yml"), applicationYml(c, dependencies));
+            Files.deleteIfExists(mainResources.resolve("application.properties"));
+        } else {
+            write(mainResources.resolve("application.properties"), ProjectTemplates.applicationProperties(c));
+            Files.deleteIfExists(mainResources.resolve("application.yml"));
+        }
+        Files.deleteIfExists(mainResources.resolve("application.yaml"));
+        Files.deleteIfExists(mainResources.resolve("application-dev.yml"));
+        Files.deleteIfExists(mainResources.resolve("application-dev.properties"));
         write(root.resolve("HELP.md"), generatedHelp(c));
-        if (c.database().equals("h2")) write(root.resolve("src/main/resources/application-dev.yml"), applicationDevYml(c));
+        if (c.database().equals("h2")) {
+            if (c.docker()) write(mainResources.resolve("application-dev.yml"), applicationDevYml(c));
+            else write(mainResources.resolve("application-dev.properties"), ProjectTemplates.applicationDevProperties(c));
+        }
         write(root.resolve("src/test/resources/application.yml"), applicationTestYml(c));
         if (c.passwordEncoder().equals("argon2id")) addMavenDependency(root,
                 "org.bouncycastle", "bcprov-jdk18on", "1.87");
@@ -785,8 +831,11 @@ public final class JInit {
         write(root.resolve(".gitignore"), gitignore());
         if (c.docker()) write(root.resolve("compose.yaml"), compose(c));
         write(root.resolve("scripts/bootstrap-env.sh"), bootstrapEnv(c));
+        write(root.resolve("scripts/bootstrap-env.ps1"), bootstrapEnvPs1(c));
         write(root.resolve("scripts/rotate-jwt-keys.sh"), rotateKeysScript(c));
+        write(root.resolve("scripts/rotate-jwt-keys.ps1"), rotateKeysPs1(c));
         write(root.resolve("scripts/package-project.sh"), packageProjectScript(c));
+        write(root.resolve("scripts/package-project.ps1"), packageProjectPs1(c));
         write(root.resolve("AGENTS.md"), agentsInstructions(c));
         write(root.resolve("SECURITY.md"), securityPolicy(c));
         write(root.resolve("docs/SECURITY-BASELINE.md"), securityDocs(c));
@@ -802,7 +851,7 @@ public final class JInit {
     static void doctor(Path root) throws IOException {
         Path p = root.toAbsolutePath().normalize();
         List<String> required = List.of(
-                "pom.xml", "src/main/resources/application.yml", "AGENTS.md", "SECURITY.md",
+                "pom.xml", "AGENTS.md", "SECURITY.md",
                 "jinit-manifest.json", "scripts/bootstrap-env.sh", "scripts/rotate-jwt-keys.sh",
                 "src/main/java", "src/test/java");
         List<String> missing = new ArrayList<>();
@@ -853,10 +902,13 @@ public final class JInit {
             if (rateLimitEnabled && !redisStorage && !manifestText.matches("(?s).*\"rateLimitStorage\"\\s*:\\s*\"memory\".*")) {
                 missing.add("manifesto inconsistente: storage do rate limit");
             }
-            Path appConfig = p.resolve("src/main/resources/application.yml");
-            if (Files.exists(appConfig)) {
-                boolean redisConfigured = Files.readString(appConfig).contains("    redis:");
-                if (redisStorage != redisConfigured) missing.add("application.yml inconsistente com o storage do rateLimit");
+            Path appConfig = p.resolve("src/main/resources").resolve(dockerEnabled ? "application.yml" : "application.properties");
+            if (!Files.isRegularFile(appConfig)) {
+                missing.add(appConfig.getFileName() + " ausente para o formato de configuração seleccionado");
+            } else {
+                String configText = Files.readString(appConfig);
+                boolean redisConfigured = dockerEnabled ? configText.contains("    redis:") : configText.contains("spring.data.redis.host=");
+                if (redisStorage != redisConfigured) missing.add(appConfig.getFileName() + " inconsistente com o storage do rateLimit");
             }
             Path compose = p.resolve("compose.yaml");
             if (Files.exists(compose)) {

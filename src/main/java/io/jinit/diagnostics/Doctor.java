@@ -223,18 +223,20 @@ public final class Doctor {
         String docker = manifestValue(manifest, "docker");
         String redis = manifestValue(manifest, "redis");
         List<String> problems = new ArrayList<>();
-        if ("postgres".equals(database) && !Files.isRegularFile(root.resolve("src/main/resources/application.yml"))) {
-            problems.add("application.yml");
-        }
+        String configFile = "true".equals(docker) ? "application.yml" : "application.properties";
+        Path managedConfig = root.resolve("src/main/resources").resolve(configFile);
+        if (!Files.isRegularFile(managedConfig)) problems.add(configFile);
         if ("true".equals(docker) && !Files.isRegularFile(root.resolve("compose.yaml"))) problems.add("compose.yaml");
         if (!"true".equals(docker) && Files.exists(root.resolve("compose.yaml"))) problems.add("compose.yaml inesperado");
         if ("true".equals(redis)) {
             try {
-                if (!Files.readString(root.resolve("src/main/resources/application.yml")).contains("    redis:")) {
-                    problems.add("Redis no application.yml");
-                }
+                String configText = Files.readString(managedConfig);
+                boolean redisPresent = "true".equals(docker)
+                        ? configText.contains("    redis:")
+                        : configText.contains("spring.data.redis.host=");
+                if (!redisPresent) problems.add("Redis ausente em " + configFile);
             } catch (IOException ex) {
-                problems.add("application.yml ilegível");
+                problems.add(configFile + " ilegível");
             }
         }
         if (problems.isEmpty()) return new Result(Status.PASS, "MANIFEST", "diag.manifestOk", "");
@@ -366,12 +368,28 @@ public final class Doctor {
     }
 
     private static Result database(Path root, String manifest) {
-        if (!"postgres".equals(manifestValue(manifest, "database"))) {
-            return new Result(Status.INFO, "DATABASE", "diag.databaseNotRequired", manifestValue(manifest, "database"));
+        String database = manifestValue(manifest, "database");
+        if (!List.of("postgres", "mysql").contains(database)) {
+            return new Result(Status.INFO, "DATABASE", "diag.databaseNotRequired", database);
         }
-        String host = envValue(root.resolve(".env"), "DATABASE_HOST");
-        if (host.isBlank()) host = System.getenv().getOrDefault("DATABASE_HOST", "127.0.0.1");
-        int port = toInt(envValue(root.resolve(".env"), "DATABASE_PORT"), 5432);
+        int defaultPort = database.equals("mysql") ? 3306 : 5432;
+        String jdbcUrl = setting(root.resolve(".env"), "DATABASE_URL",
+                System.getenv().getOrDefault("DATABASE_URL", ""));
+        String urlHost = "";
+        int urlPort = defaultPort;
+        if (!jdbcUrl.isBlank()) {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern
+                    .compile("^jdbc:(?:postgresql|mysql)://([^/:?]+)(?::(\\d+))?.*$")
+                    .matcher(jdbcUrl.strip());
+            if (matcher.matches()) {
+                urlHost = matcher.group(1);
+                if (matcher.group(2) != null) urlPort = toInt(matcher.group(2), defaultPort);
+            }
+        }
+        String host = setting(root.resolve(".env"), "DATABASE_HOST",
+                System.getenv().getOrDefault("DATABASE_HOST", urlHost.isBlank() ? "127.0.0.1" : urlHost));
+        int port = toInt(setting(root.resolve(".env"), "DATABASE_PORT",
+                System.getenv().getOrDefault("DATABASE_PORT", Integer.toString(urlPort))), urlPort);
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, port), 700);
             return new Result(Status.PASS, "DATABASE", "diag.databasePortReachable", host + ":" + port);

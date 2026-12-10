@@ -7,6 +7,10 @@
 - A instalação Windows é por utilizador e adiciona o comando `jinit` ao PATH do utilizador.
 - O instalador Linux passa a persistir `~/.local/bin` no perfil Bash/Zsh, em vez de apenas imprimir uma instrução temporária.
 - A CI inclui validação em Windows, além da matriz Linux.
+- MySQL passa a ser uma opção de base de dados com dependência Initializr, driver Maven, propriedades JDBC e serviço Compose.
+- Docker ligado gera `application.yml`; Docker desligado gera `application.properties`, com os mesmos parâmetros de datasource, Redis e segurança.
+- JWT passa a ser a opção de autenticação predefinida; `--authentication none` continua disponível como exclusão explícita.
+- `jinit start` usa PowerShell + `mvnw.cmd` no Windows e carrega `.env` apenas para o processo filho.
 
 
 

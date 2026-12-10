@@ -22,6 +22,7 @@ public final class ProjectValidator {
     public static void validateInitializrArchive(Path root) throws IOException {
         requireFile(root, "pom.xml");
         requireFile(root, "mvnw");
+        requireFile(root, "mvnw.cmd");
         requireDirectory(root, "src/main/java");
         requireDirectory(root, "src/main/resources");
         parsePom(root.resolve("pom.xml"));
@@ -37,14 +38,20 @@ public final class ProjectValidator {
         requireFile(root, ".gitignore");
         requireFile(root, ".env.example");
         requireFile(root, "scripts/bootstrap-env.sh");
+        requireFile(root, "scripts/bootstrap-env.ps1");
         requireFile(root, "scripts/rotate-jwt-keys.sh");
+        requireFile(root, "scripts/rotate-jwt-keys.ps1");
+        requireFile(root, "scripts/package-project.ps1");
+        requireFile(root, "mvnw.cmd");
         requireDirectory(root, "src/main/java");
         requireDirectory(root, "src/test/java");
-        requireFile(root, "src/main/resources/application.yml");
+        Path mainConfig = root.resolve("src/main/resources").resolve(config.docker() ? "application.yml" : "application.properties");
+        requireFile(mainConfig, "");
         requireFile(root, "src/test/resources/application.yml");
         if (Files.exists(root.resolve(".env"))) throw new IOException("O projecto gerado contém um .env inseguro.");
-        if (Files.exists(root.resolve("src/main/resources/application.yaml"))) {
-            throw new IOException("application.yaml duplicado; application.yml é a configuração gerida.");
+        Path alternateConfig = root.resolve("src/main/resources").resolve(config.docker() ? "application.properties" : "application.yml");
+        if (Files.exists(alternateConfig) || Files.exists(root.resolve("src/main/resources/application.yaml"))) {
+            throw new IOException("Existe um formato de configuração duplicado ou incompatível com a opção Docker.");
         }
         Document pom = parsePom(root.resolve("pom.xml"));
         assertPom(pom, config);
@@ -105,6 +112,9 @@ public final class ProjectValidator {
         }
         if (config.database().equals("postgres") && !dependencies.contains("postgresql")) {
             throw new IOException("O POM não contém o driver PostgreSQL.");
+        }
+        if (config.database().equals("mysql") && !dependencies.contains("mysql-connector-j") && !dependencies.contains("mysql")) {
+            throw new IOException("O POM não contém o driver MySQL.");
         }
         if (config.database().equals("h2") && !dependencies.contains("h2")) {
             throw new IOException("O POM não contém o driver H2.");

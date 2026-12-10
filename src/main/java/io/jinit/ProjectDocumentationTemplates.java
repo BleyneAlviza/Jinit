@@ -262,12 +262,16 @@ final class ProjectDocumentationTemplates {
                 - Redis is required when the selected rate limiter uses Redis.
 
                 ## Run
-                The generated `mvnw` and scripts are already executable on Unix.
+                The generated `mvnw` and scripts are executable on Unix. On Windows, use the PowerShell script and the JInit launcher:
                 ```bash
                 ./scripts/bootstrap-env.sh
                 set -a && . ./.env && set +a
                 ./mvnw verify
                 ./mvnw spring-boot:run
+                ```
+                ```powershell
+                .\\scripts\\bootstrap-env.ps1
+                jinit start .
                 ```
 
                 Read `README.md`, `docs/AUTHENTICATION.md`, and `docs/SECURITY-BASELINE.md` before deployment.
@@ -282,7 +286,12 @@ final class ProjectDocumentationTemplates {
                 - Redis obrigatório quando o limitador seleccionado utiliza Redis.
 
                 ## Executar
-                O `mvnw` e os scripts gerados já são executáveis em Unix.
+                O `mvnw` e os scripts gerados já são executáveis em Unix. No Windows:
+                ```powershell
+                .\\scripts\\bootstrap-env.ps1
+                jinit start .
+                ```
+                Em Linux/macOS:
                 ```bash
                 ./scripts/bootstrap-env.sh
                 set -a && . ./.env && set +a
@@ -324,10 +333,10 @@ final class ProjectDocumentationTemplates {
                 A autenticação local está desactivada nesta geração. Os endpoints protegidos
                 exigem bearer JWT emitido por um provedor que configures.
                 """;
-        String dockerStep = c.docker() && (c.usesRedis() || c.database().equals("postgres")) ? "docker compose up -d\n" : "";
+        String dockerStep = c.docker() && (c.usesRedis() || List.of("postgres", "mysql").contains(c.database())) ? "docker compose up -d\n" : "";
         String externalServices = "";
         if (!c.docker() && c.usesRedis()) externalServices += "Redis externo necessário em `${REDIS_HOST}:${REDIS_PORT}`. Configura `REDIS_PASSWORD` conforme o teu servidor Redis.\n";
-        if (!c.docker() && c.database().equals("postgres")) externalServices += "PostgreSQL externo necessário. Configura `DATABASE_URL`, `DATABASE_USERNAME` e `DATABASE_PASSWORD`.\n";
+        if (!c.docker() && List.of("postgres", "mysql").contains(c.database())) externalServices += (c.database().equals("mysql") ? "MySQL" : "PostgreSQL") + " externo necessário. Configura `DATABASE_URL`, `DATABASE_USERNAME` e `DATABASE_PASSWORD`.\n";
         if (c.database().equals("h2")) externalServices += "H2 está configurado em memória para desenvolvimento/testes; os dados perdem-se quando a aplicação termina.\n";
         return """
                 # %s — projecto Spring Boot gerado por jinit
@@ -335,7 +344,12 @@ final class ProjectDocumentationTemplates {
                 Este projecto foi inicializado com Spring Initializr e recebeu uma baseline de arquitectura e segurança do jinit.
 
                 ## Arranque local
-                O `mvnw` e os scripts gerados já são executáveis em Unix.
+                O `mvnw` e os scripts gerados já são executáveis em Unix. No Windows, usa PowerShell e o launcher JInit:
+                ```powershell
+                .\\scripts\\bootstrap-env.ps1
+                jinit start .
+                ```
+                Em Linux/macOS:
                 ```bash
                 ./scripts/bootstrap-env.sh
                 %sset -a && . ./.env && set +a
@@ -347,6 +361,8 @@ final class ProjectDocumentationTemplates {
                 Verificação protegida: `GET http://localhost:8080/api/private/ping` (necessita bearer JWT válido).
 
                 %s
+                Com Docker activado, a configuração principal é `application.yml` e os serviços ficam em `compose.yaml`. Sem Docker, o JInit gera `application.properties`; prepara PostgreSQL/MySQL/Redis externamente. O formato é escolhido automaticamente conforme a opção Docker.
+
                 ## Estrutura
                 - `config/security`: autenticação bearer, rotação JWT, CORS, headers e filtros de segurança.
                 - `common/exception`: respostas de erro consistentes.
@@ -354,7 +370,7 @@ final class ProjectDocumentationTemplates {
                 - `AGENTS.md`: regras para agentes de IA.
                 - `docs/SECURITY-BASELINE.md`: controlos e checklist de segurança.
 
-                Para criar um ZIP partilhável sem `.env`, executa `./scripts/package-project.sh`.
+                Para criar um ZIP partilhável sem `.env`, executa `./scripts/package-project.sh` em Unix ou `./scripts/package-project.ps1` no Windows.
 
                 Escolhas: Java %s, Spring Boot %s, arquitectura %s, base de dados %s, perfil %s.
                 Rate limit: %s (máximo %d pedidos / %s; bloqueio %s; Redis %s).
@@ -392,7 +408,7 @@ final class ProjectDocumentationTemplates {
         String dockerStep = c.docker() && (c.usesRedis() || c.database().equals("postgres")) ? "docker compose up -d\n" : "";
         String externalServices = "";
         if (!c.docker() && c.usesRedis()) externalServices += "An external Redis server is required at `${REDIS_HOST}:${REDIS_PORT}`. Configure `REDIS_PASSWORD` to match that server.\n";
-        if (!c.docker() && c.database().equals("postgres")) externalServices += "An external PostgreSQL server is required. Configure `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD`.\n";
+        if (!c.docker() && List.of("postgres", "mysql").contains(c.database())) externalServices += (c.database().equals("mysql") ? "An external MySQL server" : "An external PostgreSQL server") + " is required. Configure `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD`.\n";
         if (c.database().equals("h2")) externalServices += "H2 is configured in memory for development and tests; data is lost when the application stops.\n";
         return """
                 # %s — Spring Boot project generated by jinit
@@ -400,7 +416,12 @@ final class ProjectDocumentationTemplates {
                 This project was initialized with Spring Initializr and received an architecture and security baseline from jinit.
 
                 ## Local startup
-                The generated `mvnw` and scripts are already executable on Unix.
+                The generated `mvnw` and scripts are executable on Unix. On Windows, use PowerShell and the JInit launcher:
+                ```powershell
+                .\\scripts\\bootstrap-env.ps1
+                jinit start .
+                ```
+                On Linux/macOS:
                 ```bash
                 ./scripts/bootstrap-env.sh
                 %sset -a && . ./.env && set +a
@@ -412,6 +433,8 @@ final class ProjectDocumentationTemplates {
                 Protected check: `GET http://localhost:8080/api/private/ping` (requires a valid bearer JWT).
 
                 %s
+                With Docker enabled, the main configuration is `application.yml` and support services are in `compose.yaml`. Without Docker, JInit generates `application.properties`; provide PostgreSQL/MySQL/Redis externally. The format follows the Docker selection.
+
                 ## Structure
                 - `config/security`: bearer authentication, JWT rotation, CORS, headers, and security filters.
                 - `common/exception`: consistent error responses.
@@ -419,7 +442,7 @@ final class ProjectDocumentationTemplates {
                 - `AGENTS.md`: instructions for AI coding agents.
                 - `docs/SECURITY-BASELINE.md`: controls and security checklist.
 
-                To create a shareable ZIP without `.env`, run `./scripts/package-project.sh`.
+                To create a shareable ZIP without `.env`, run `./scripts/package-project.sh` (Unix) or `./scripts/package-project.ps1` (Windows).
 
                 Selected versions: Java %s, Spring Boot %s, architecture %s, database %s, security profile %s.
                 Rate limiting: %s (maximum %d requests / %s; ban %s; Redis %s).

@@ -141,7 +141,7 @@ final class ProjectConfigBuilder {
         }
         AuthenticationOption authentication = options.containsKey("--authentication")
                 ? AuthenticationOption.fromId(InputNormalizer.normalizeOption(options.get("--authentication")))
-                : menu.select(msg.get("prompt.authentication"), authentications, 1);
+                : menu.select(msg.get("prompt.authentication"), authentications, 2);
 
         String passwordEncoder = "bcrypt";
         String loginIdentifier = "email";
@@ -223,9 +223,12 @@ final class ProjectConfigBuilder {
                 throw new IllegalStateException(msg.get("error.redisNeedsDockerOrExternal"));
             }
         }
-        if (!docker && database.id().equals("postgres")) {
-            if (!menu.yesNo(msg.get("prompt.postgres.external"), false)) {
-                throw new IllegalStateException(msg.get("error.postgresNeedsDockerOrExternal"));
+        if (!docker && List.of("postgres", "mysql").contains(database.id())) {
+            boolean mysql = database.id().equals("mysql");
+            String promptKey = mysql ? "prompt.mysql.external" : "prompt.postgres.external";
+            String errorKey = mysql ? "error.mysqlNeedsDockerOrExternal" : "error.postgresNeedsDockerOrExternal";
+            if (!menu.yesNo(msg.get(promptKey), false)) {
+                throw new IllegalStateException(msg.get(errorKey));
             }
         }
 
@@ -288,7 +291,7 @@ final class ProjectConfigBuilder {
                 parsePositiveInt(options.getOrDefault("--bcrypt-strength", "12"), "--bcrypt-strength"),
                 Path.of(InputNormalizer.orDefault(options.get("--output"), ".")),
                 parseBoolean(options.getOrDefault("--docker", "true"), "--docker"),
-                InputNormalizer.normalizeOption(options.getOrDefault("--authentication", "none")),
+                InputNormalizer.normalizeOption(options.getOrDefault("--authentication", "jwt")),
                 InputNormalizer.normalizeOption(options.getOrDefault("--password-encoder", "bcrypt")),
                 InputNormalizer.normalizeOption(options.getOrDefault("--login-identifier", "email")),
                 parseBoolean(options.getOrDefault("--public-registration", "false"), "--public-registration"),
@@ -456,12 +459,24 @@ final class ProjectConfigBuilder {
     List<String> dependenciesFor(ProjectConfig c) {
         List<String> dependencies = new ArrayList<>(List.of("web", "validation", "security", "actuator", "oauth2-resource-server"));
         if (c.usesRedis()) dependencies.add("data-redis");
-        if (c.database().equals("postgres")) {
-            dependencies.add("data-jpa");
-            dependencies.add("postgresql");
+        switch (c.database()) {
+            case "postgres" -> {
+                dependencies.add("data-jpa");
+                dependencies.add("postgresql");
+            }
+            case "mysql" -> {
+                dependencies.add("data-jpa");
+                dependencies.add("mysql");
+            }
+            case "h2" -> {
+                dependencies.add("data-jpa");
+                dependencies.add("h2");
+            }
+            default -> { }
         }
-        if (!c.database().equals("none")) dependencies.add("h2");
-        if (c.authenticationEnabled()) dependencies.add("data-jpa");
+        // H2 remains available as the isolated test database for persistent production databases.
+        if (List.of("postgres", "mysql").contains(c.database())) dependencies.add("h2");
+        if (c.authenticationEnabled() && !dependencies.contains("data-jpa")) dependencies.add("data-jpa");
         return dependencies;
     }
 
@@ -473,7 +488,7 @@ final class ProjectConfigBuilder {
         params.put("packaging", "jar");
         params.put("javaVersion", c.javaVersion());
         params.put("bootVersion", c.springBootVersion());
-        params.put("configurationFileFormat", "yaml");
+        params.put("configurationFileFormat", c.docker() ? "yaml" : "properties");
         params.put("version", "0.0.1-SNAPSHOT");
         params.put("groupId", groupIdFromPackage(c.packageName()));
         params.put("artifactId", slug(c.name()));

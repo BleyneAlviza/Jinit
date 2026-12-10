@@ -30,7 +30,7 @@ MFA, recuperação de password, verificação de email, OAuth2/OIDC e `jinit upd
 - A distribuição Linux `jpackage` inclui o seu próprio runtime; não exige Java instalado no sistema anfitrião.
 - Para gerar projectos: acesso à Internet para `start.spring.io`.
 - Para compilar o projecto gerado: o JDK seleccionado e acesso ao Maven Central.
-- Docker é opcional. Redis/PostgreSQL podem ser executados fora do Docker, se escolhidos.
+- Docker é opcional. Redis, PostgreSQL e MySQL podem ser executados fora do Docker, se escolhidos.
 - Para instalar outras versões de Java pelo JInit, instala primeiro o SDKMAN (uma vez): <https://sdkman.io/install/>.
 
 ## Compilar e executar a CLI
@@ -97,9 +97,9 @@ jinit start ./api --dry-run
 jinit start ./api --yes
 ```
 
-`doctor` verifica o JDK, `mvnw`, permissões dos scripts, `.env`, coerência do manifesto, perfil de segurança, CLI/daemon/Compose Docker, Redis/PostgreSQL e portas. `doctor --fix` aplica apenas reparações seguras: torna scripts conhecidos executáveis e repõe `.env` com permissões `600`; não segue symlinks nem altera ficheiros fora do projecto.
+`doctor` verifica o JDK, `mvnw`, permissões dos scripts, `.env`, coerência do manifesto, perfil de segurança, CLI/daemon/Compose Docker, Redis, PostgreSQL/MySQL e portas. `doctor --fix` aplica apenas reparações seguras: torna scripts conhecidos executáveis e repõe `.env` com permissões `600`; não segue symlinks nem altera ficheiros fora do projecto.
 
-`start` valida o projecto, cria `.env` com consentimento, arranca `docker compose up -d` quando os serviços são necessários e só depois executa `./mvnw spring-boot:run`. Usa `--dry-run` para ver o plano sem alterar nada e `--no-docker` quando os serviços externos já estiverem disponíveis.
+`start` valida o projecto, cria `.env` com consentimento, arranca `docker compose up -d` quando os serviços são necessários e executa o Maven Wrapper. No Windows usa `jinit start .`; não precisas de invocar `mvnw.cmd` manualmente. Usa `--dry-run` para ver o plano sem alterar nada e `--no-docker` quando os serviços externos já estiverem disponíveis.
 
 ```bash
 ./scripts/test.sh
@@ -161,6 +161,14 @@ Consulta `docs/CLI_GUIDE.md`, `docs/INITIALIZR_API.md`, `docs/INSTALLATION.md`, 
 Licença MIT. As aplicações geradas permanecem sujeitas às licenças das respectivas dependências.
 
  
+## Base de dados, Docker e segurança na 0.7.0
+
+- Bases de dados disponíveis: PostgreSQL, MySQL, H2 ou nenhuma (sem autenticação local).
+- Docker activado: configuração principal em `application.yml` e infraestrutura em `compose.yaml`.
+- Docker desactivado: configuração principal em `application.properties`; prepara PostgreSQL/MySQL/Redis externamente.
+- A autenticação JWT local passa a estar activa por omissão. Usa `--authentication none` apenas quando pretendes integrar um provedor de identidade externo ou não gerar autenticação.
+- O primeiro administrador não é criado com credenciais predefinidas. O bootstrap de administrador continua explícito e exige segredos fornecidos pelo operador.
+
 ## Instalação no Windows
 
 Requer JDK 21+ para construir o pacote. No PowerShell, na raiz do repositório:

@@ -38,6 +38,8 @@ final class ProjectTemplates {
         StringBuilder yaml = new StringBuilder(header);
         if (c.database().equals("postgres")) {
             yaml.append("spring:\n  datasource:\n    url: ${DATABASE_URL:jdbc:postgresql://postgres:5432/app_db}\n");
+        } else if (c.database().equals("mysql")) {
+            yaml.append("spring:\n  datasource:\n    url: ${DATABASE_URL:jdbc:mysql://mysql:3306/app_db}\n");
         }
         if (c.usesRedis()) {
             if (c.database().equals("postgres")) yaml.append("  data:\n");
@@ -143,21 +145,23 @@ final class ProjectTemplates {
         if (c.projectLanguage().equalsIgnoreCase("en")) {
             StringBuilder text = new StringBuilder("# Docker — ").append(c.name()).append("\n\n");
             text.append("Generated files: `compose.yaml`, `Dockerfile`, `.dockerignore`, `.env.example`, and `application-docker.yml`.\n\n");
-            text.append("## Start services\n\n```bash\n./scripts/bootstrap-env.sh\ndocker compose up -d\nset -a && . ./.env && set +a\n./mvnw spring-boot:run\n```\n\n");
+            text.append("## Start services\n\nLinux/macOS:\n```bash\n./scripts/bootstrap-env.sh\ndocker compose up -d\nset -a && . ./.env && set +a\n./mvnw spring-boot:run\n```\n\nWindows PowerShell:\n```powershell\n.\\scripts\\bootstrap-env.ps1\njinit start .\n```\n\n");
             if (c.usesRedis()) text.append("Redis (`redis:6379` inside the Compose network; `127.0.0.1:6379` from the host) is used by distributed rate limiting.\n");
             if (c.database().equals("postgres")) text.append("PostgreSQL (`postgres:5432` inside the network; `127.0.0.1:5432` from the host) uses DATABASE_USERNAME and DATABASE_PASSWORD.\n");
+            if (c.database().equals("mysql")) text.append("MySQL (`mysql:3306` inside the network; `127.0.0.1:3306` from the host) uses DATABASE_USERNAME and DATABASE_PASSWORD.\n");
             if (c.database().equals("h2")) text.append("H2 does not run in a container. In-memory data is lost when the application stops.\n");
-            text.append("\nThe application runs on the host and uses the published `localhost` ports. Only when the application itself runs inside the Compose network, activate `SPRING_PROFILES_ACTIVE=docker` so `application-docker.yml` uses the service names `redis` and `postgres`.\n");
+            text.append("\nThe application runs on the host and uses the published `localhost` ports. Only when the application itself runs inside the Compose network, activate `SPRING_PROFILES_ACTIVE=docker` so `application-docker.yml` uses the Compose service names for the selected database and Redis.\n");
             text.append("\nA real `.env` file is not versioned. Never commit or share real secrets.\n");
             return text.toString();
         }
         StringBuilder text = new StringBuilder("# Docker — ").append(c.name()).append("\n\n");
         text.append("Ficheiros gerados: `compose.yaml`, `Dockerfile`, `.dockerignore`, `.env.example` e `application-docker.yml`.\n\n");
-        text.append("## Arranque\n\n```bash\n./scripts/bootstrap-env.sh\ndocker compose up -d\nset -a && . ./.env && set +a\n./mvnw spring-boot:run\n```\n\n");
+        text.append("## Arranque\n\nLinux/macOS:\n```bash\n./scripts/bootstrap-env.sh\ndocker compose up -d\nset -a && . ./.env && set +a\n./mvnw spring-boot:run\n```\n\nWindows PowerShell:\n```powershell\n.\\scripts\\bootstrap-env.ps1\njinit start .\n```\n\n");
         if (c.usesRedis()) text.append("Redis (`redis:6379` no interior da rede; `127.0.0.1:6379` no host) é usado pelo limitador distribuído.\n");
         if (c.database().equals("postgres")) text.append("PostgreSQL (`postgres:5432` na rede; `127.0.0.1:5432` no host) usa as variáveis DATABASE_USERNAME e DATABASE_PASSWORD.\n");
+        if (c.database().equals("mysql")) text.append("MySQL (`mysql:3306` na rede; `127.0.0.1:3306` no host) usa as variáveis DATABASE_USERNAME e DATABASE_PASSWORD.\n");
         if (c.database().equals("h2")) text.append("H2 não cria contentor. Os dados em memória desaparecem quando a aplicação para.\n");
-        text.append("\nA aplicação corre no host e usa as portas publicadas em `localhost`. Apenas quando a própria aplicação corre dentro da rede do Compose active `SPRING_PROFILES_ACTIVE=docker`, para que `application-docker.yml` use os nomes de serviço `redis` e `postgres`.\n");
+        text.append("\nA aplicação corre no host e usa as portas publicadas em `localhost`. Apenas quando a própria aplicação corre dentro da rede do Compose active `SPRING_PROFILES_ACTIVE=docker`, para que `application-docker.yml` use os nomes de serviço Compose da base de dados seleccionada e do Redis.\n");
         text.append("\nNão existe `.env` versionado. Nunca comite segredos reais.\n");
         return text.toString();
     }
@@ -185,6 +189,18 @@ final class ProjectTemplates {
         String datasource = switch (c.database()) {
             case "postgres" -> "  datasource:\n" +
                     "    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/app_db}\n" +
+                    "    username: ${DATABASE_USERNAME:app}\n" +
+                    "    password: ${DATABASE_PASSWORD:}\n" +
+                    "  jpa:\n" +
+                    "    open-in-view: false\n" +
+                    "    hibernate:\n" +
+                    "      ddl-auto: " + (c.authenticationEnabled() ? "update" : "validate") + "\n" +
+                    "    properties:\n" +
+                    "      hibernate:\n" +
+                    "        jdbc:\n" +
+                    "          time_zone: UTC\n";
+            case "mysql" -> "  datasource:\n" +
+                    "    url: ${DATABASE_URL:jdbc:mysql://localhost:3306/app_db}\n" +
                     "    username: ${DATABASE_USERNAME:app}\n" +
                     "    password: ${DATABASE_PASSWORD:}\n" +
                     "  jpa:\n" +
@@ -296,16 +312,100 @@ final class ProjectTemplates {
                 c.rateLimitBanDuration(), c.rateLimitFailOpen());
     }
 
+
+    /** Flat configuration used when Docker is disabled. */
+    static String applicationProperties(ProjectConfig c) {
+        StringBuilder out = new StringBuilder();
+        out.append("server.port=${PORT:8080}\n")
+           .append("server.max-http-request-header-size=8KB\n")
+           .append("server.shutdown=graceful\n")
+           .append("server.error.include-message=never\n")
+           .append("server.error.include-binding-errors=never\n")
+           .append("server.error.include-stacktrace=never\n")
+           .append("server.error.include-exception=false\n")
+           .append("spring.main.web-application-type=servlet\n")
+           .append("spring.application.name=").append(c.name()).append("\n")
+           .append("spring.jackson.deserialization.fail-on-unknown-properties=true\n")
+           .append("spring.lifecycle.timeout-per-shutdown-phase=20s\n")
+           .append("management.endpoints.web.exposure.include=health,info\n")
+           .append("management.endpoint.health.show-details=never\n")
+           .append("management.info.env.enabled=false\n");
+        switch (c.database()) {
+            case "postgres", "mysql" -> {
+                String url = c.database().equals("mysql")
+                        ? "jdbc:mysql://localhost:3306/app_db" : "jdbc:postgresql://localhost:5432/app_db";
+                out.append("spring.datasource.url=${DATABASE_URL:").append(url).append("}\n")
+                   .append("spring.datasource.username=${DATABASE_USERNAME:app}\n")
+                   .append("spring.datasource.password=${DATABASE_PASSWORD:}\n")
+                   .append("spring.jpa.open-in-view=false\n")
+                   .append("spring.jpa.hibernate.ddl-auto=").append(c.authenticationEnabled() ? "update" : "validate").append("\n")
+                   .append("spring.jpa.properties.hibernate.jdbc.time_zone=UTC\n");
+            }
+            case "h2" -> out.append("spring.datasource.url=${DATABASE_URL:jdbc:h2:mem:app_db;DB_CLOSE_DELAY=-1}\n")
+                    .append("spring.datasource.username=${DATABASE_USERNAME:sa}\n")
+                    .append("spring.datasource.password=${DATABASE_PASSWORD:}\n")
+                    .append("spring.jpa.open-in-view=false\n")
+                    .append("spring.jpa.hibernate.ddl-auto=update\n")
+                    .append("spring.h2.console.enabled=false\n")
+                    .append("spring.h2.console.settings.web-allow-others=false\n");
+            default -> { }
+        }
+        if (c.usesRedis()) out.append("spring.data.redis.host=${REDIS_HOST:localhost}\n")
+                .append("spring.data.redis.port=${REDIS_PORT:6379}\n")
+                .append("spring.data.redis.password=${REDIS_PASSWORD:}\n")
+                .append("spring.data.redis.timeout=2s\n");
+        out.append("jinit.security.profile=").append(c.securityProfile()).append("\n")
+           .append("jinit.security.rate-limit-storage=").append(c.usesRedis() ? "redis" : c.usesInMemoryRateLimit() ? "memory" : "none").append("\n")
+           .append("jinit.security.authentication.enabled=").append(c.authenticationEnabled()).append("\n")
+           .append("jinit.security.authentication.strategy=").append(c.authentication().toUpperCase(java.util.Locale.ROOT)).append("\n")
+           .append("jinit.security.authentication.identifier=").append(c.loginIdentifier()).append("\n")
+           .append("jinit.security.authentication.public-registration=").append(c.publicRegistration()).append("\n")
+           .append("jinit.security.authentication.rehash-on-success=").append(c.rehashOnSuccess()).append("\n")
+           .append("jinit.security.tokens.access-expiration=${JWT_ACCESS_TTL:").append(c.accessTokenTtl()).append("}\n")
+           .append("jinit.security.tokens.refresh-expiration=").append(c.refreshTokenTtl()).append("\n")
+           .append("jinit.security.tokens.refresh-rotation=true\n")
+           .append("jinit.security.tokens.reuse-detection=true\n")
+           .append("jinit.security.bootstrap-admin.enabled=${BOOTSTRAP_ADMIN_ENABLED:false}\n")
+           .append("jinit.security.bootstrap-admin.username=${BOOTSTRAP_ADMIN_USERNAME:}\n")
+           .append("jinit.security.bootstrap-admin.email=${BOOTSTRAP_ADMIN_EMAIL:}\n")
+           .append("jinit.security.bootstrap-admin.password=${BOOTSTRAP_ADMIN_PASSWORD:}\n")
+           .append("security.passwords.bcrypt-strength=${BCRYPT_STRENGTH:").append(c.bcryptStrength()).append("}\n")
+           .append("security.jwt.issuer=${JWT_ISSUER:https://local.invalid/").append(c.name()).append("}\n")
+           .append("security.jwt.audience=${JWT_AUDIENCE:").append(c.name()).append("}\n")
+           .append("security.jwt.current-kid=${JWT_CURRENT_KID:v1}\n")
+           .append("security.jwt.current-secret=${JWT_CURRENT_SECRET:}\n")
+           .append("security.jwt.previous-kid=${JWT_PREVIOUS_KID:}\n")
+           .append("security.jwt.previous-secret=${JWT_PREVIOUS_SECRET:}\n")
+           .append("security.jwt.access-token-ttl=${JWT_ACCESS_TTL:").append(c.accessTokenTtl()).append("}\n")
+           .append("security.cors.allowed-origins=${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}\n")
+           .append("security.rate-limit.enabled=${RATE_LIMIT_ENABLED:").append(c.rateLimit()).append("}\n")
+           .append("security.rate-limit.max-requests=${RATE_LIMIT_MAX_REQUESTS:").append(c.rateLimitMaxRequests()).append("}\n")
+           .append("security.rate-limit.window=${RATE_LIMIT_WINDOW:").append(c.rateLimitWindow()).append("}\n")
+           .append("security.rate-limit.ban-duration=${RATE_LIMIT_BAN_DURATION:").append(c.rateLimitBanDuration()).append("}\n")
+           .append("security.rate-limit.fail-open=${RATE_LIMIT_FAIL_OPEN:").append(c.rateLimitFailOpen()).append("}\n");
+        return out.toString();
+    }
+
+    static String applicationDevProperties(ProjectConfig c) {
+        return "# Development only. Activate with SPRING_PROFILES_ACTIVE=development.\n"
+                + "spring.h2.console.enabled=true\n"
+                + "spring.h2.console.path=/h2-console\n"
+                + "spring.h2.console.settings.web-allow-others=false\n"
+                + "jinit.security.profile=development\n";
+    }
+
     static String envExample(ProjectConfig c) {
         boolean english = c.projectLanguage().equalsIgnoreCase("en");
         String header = english
-                ? "# Copy to .env with: ./scripts/bootstrap-env.sh"
-                : "# Copia para .env com: ./scripts/bootstrap-env.sh";
+                ? "# Copy to .env with: ./scripts/bootstrap-env.sh (Linux/macOS) or .\\scripts\\bootstrap-env.ps1 (Windows)"
+                : "# Copia para .env com: ./scripts/bootstrap-env.sh (Linux/macOS) ou .\\scripts\\bootstrap-env.ps1 (Windows)";
         String redis = c.usesRedis() ? (c.docker()
                 ? "REDIS_HOST=localhost\nREDIS_PORT=6379\nREDIS_PASSWORD=GERADO_PELO_SCRIPT\n"
                 : "REDIS_HOST=localhost\nREDIS_PORT=6379\nREDIS_PASSWORD=\n") : "";
-        String database = c.database().equals("postgres")
-                ? "DATABASE_USERNAME=app\nDATABASE_PASSWORD=GERADO_PELO_SCRIPT\n" : "";
+        String database = List.of("postgres", "mysql").contains(c.database())
+                ? "DATABASE_USERNAME=app\nDATABASE_PASSWORD=GERADO_PELO_SCRIPT\n"
+                  + (c.database().equals("mysql") && c.docker() ? "MYSQL_ROOT_PASSWORD=GERADO_PELO_SCRIPT\n" : "")
+                : "";
         String bootstrap = c.authenticationEnabled()
                 ? (english
                     ? "# First startup only; disable this afterwards and remove the password.\n"
@@ -355,6 +455,27 @@ final class ProjectTemplates {
                       retries: 5
                       start_period: 10s
                 """ : "";
+        String mysql = c.database().equals("mysql") && c.docker() ? """
+                  mysql:
+                    image: mysql:8.4
+                    container_name: ${COMPOSE_PROJECT_NAME:-jinit}-mysql
+                    restart: unless-stopped
+                    environment:
+                      MYSQL_DATABASE: app_db
+                      MYSQL_USER: ${DATABASE_USERNAME:-app}
+                      MYSQL_PASSWORD: ${DATABASE_PASSWORD:?Run scripts/bootstrap-env.sh first}
+                      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run scripts/bootstrap-env.sh first}
+                    ports:
+                      - "127.0.0.1:3306:3306"
+                    volumes:
+                      - mysql_data:/var/lib/mysql
+                    healthcheck:
+                      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+                      interval: 10s
+                      timeout: 5s
+                      retries: 10
+                      start_period: 30s
+                """ : "";
         String postgres = c.database().equals("postgres") ? """
                   postgres:
                     image: postgres:17-alpine
@@ -375,10 +496,11 @@ final class ProjectTemplates {
                       retries: 5
                       start_period: 10s
                 """ : "";
-        String services = redis.isEmpty() && postgres.isEmpty() ? "services: {}\n" : "services:\n" + redis + postgres;
+        String services = redis.isEmpty() && postgres.isEmpty() && mysql.isEmpty() ? "services: {}\n" : "services:\n" + redis + postgres + mysql;
         List<String> volumeNames = new ArrayList<>();
         if (c.usesRedis()) volumeNames.add("  redis_data:");
         if (c.database().equals("postgres")) volumeNames.add("  postgres_data:");
+        if (c.database().equals("mysql")) volumeNames.add("  mysql_data:");
         String volumes = volumeNames.isEmpty() ? "" : "\nvolumes:\n" + String.join("\n", volumeNames) + "\n";
         return services + volumes;
     }
@@ -400,8 +522,11 @@ final class ProjectTemplates {
         String redisSecret = c.usesRedis() && c.docker()
                 ? "            redis_password=\"$(openssl rand -hex 24)\"\n            sed -i \"s|REDIS_PASSWORD=GERADO_PELO_SCRIPT|REDIS_PASSWORD=${redis_password}|\" .env\n"
                 : "";
-        String dbSecret = c.database().equals("postgres")
+        String dbSecret = List.of("postgres", "mysql").contains(c.database())
                 ? "            db_password=\"$(openssl rand -hex 24)\"\n            sed -i \"s|DATABASE_PASSWORD=GERADO_PELO_SCRIPT|DATABASE_PASSWORD=${db_password}|\" .env\n"
+                : "";
+        String mysqlRootSecret = c.database().equals("mysql") && c.docker()
+                ? "            mysql_root_password=\"$(openssl rand -hex 32)\"\n            sed -i \"s|MYSQL_ROOT_PASSWORD=GERADO_PELO_SCRIPT|MYSQL_ROOT_PASSWORD=${mysql_root_password}|\" .env\n"
                 : "";
         String existing = english
                 ? ".env already exists; existing secrets are preserved and permissions are set to 600."
@@ -429,9 +554,9 @@ final class ProjectTemplates {
                 chmod 600 .env
                 jwt_secret="$(openssl rand -base64 64 | tr -d '\\n')"
                 sed -i "s|JWT_CURRENT_SECRET=GERADO_PELO_SCRIPT|JWT_CURRENT_SECRET=${jwt_secret}|" .env
-                %s%s            chmod 600 .env
+                %s%s%s            chmod 600 .env
                 echo "%s"
-                """.formatted(existing, missingExample, openssl, redisSecret, dbSecret, created);
+                """.formatted(existing, missingExample, openssl, redisSecret, dbSecret, mysqlRootSecret, created);
     }
 
     static String packageProjectScript(ProjectConfig c) {
@@ -485,6 +610,92 @@ final class ProjectTemplates {
             echo "%s"
             """.formatted(missingEnv, openssl, emptySecret, rotated, restart);
     }
+
+
+    /** Windows equivalent of bootstrap-env.sh. Uses cryptographic random bytes and a user-only ACL. */
+    static String bootstrapEnvPs1(ProjectConfig c) { return """
+            $ErrorActionPreference = "Stop"
+            Set-Location (Split-Path -Parent $PSScriptRoot)
+            $envFile = Join-Path (Get-Location) ".env"
+            function Protect-EnvFile([string]$path) {
+                $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+                & icacls.exe $path /inheritance:r /grant:r "$($identity):(F)" | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw "Could not restrict .env permissions to the current user." }
+            }
+            if (Test-Path $envFile) {
+                Protect-EnvFile $envFile
+                Write-Host ".env already exists; existing secrets were preserved."
+                exit 0
+            }
+            $example = Join-Path (Get-Location) ".env.example"
+            if (-not (Test-Path $example)) { throw "Missing .env.example." }
+            $content = Get-Content $example -Raw
+            function New-Secret([int]$length) {
+                $bytes = New-Object byte[] $length
+                $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+                try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+                return [Convert]::ToBase64String($bytes)
+            }
+            $jwtSecret = New-Secret 64
+            $content = [regex]::Replace($content, '(?m)^JWT_CURRENT_SECRET=.*$', "JWT_CURRENT_SECRET=$jwtSecret")
+            foreach ($entry in @(
+                @{ Key = "REDIS_PASSWORD"; Bytes = 24 },
+                @{ Key = "DATABASE_PASSWORD"; Bytes = 24 },
+                @{ Key = "MYSQL_ROOT_PASSWORD"; Bytes = 32 }
+            )) {
+                $pattern = "(?m)^" + [regex]::Escape($entry.Key) + "=GERADO_PELO_SCRIPT$"
+                if ($content -match $pattern) {
+                    $secret = New-Secret $entry.Bytes
+                    $content = [regex]::Replace($content, $pattern, ($entry.Key + "=" + $secret))
+                }
+            }
+            Set-Content -Path $envFile -Value $content -Encoding ascii
+            Protect-EnvFile $envFile
+            Write-Host ".env created with restricted permissions. Never commit or share it."
+            """; }
+
+    /** Windows equivalent of rotate-jwt-keys.sh; raw secrets are never printed. */
+    static String rotateKeysPs1(ProjectConfig c) { return """
+            $ErrorActionPreference = "Stop"
+            Set-Location (Split-Path -Parent $PSScriptRoot)
+            $envFile = Join-Path (Get-Location) ".env"
+            if (-not (Test-Path $envFile)) { throw "Missing .env. Run scripts/bootstrap-env.ps1 first." }
+            $content = Get-Content $envFile -Raw
+            $oldSecret = [regex]::Match($content, '(?m)^JWT_CURRENT_SECRET=(.*)$').Groups[1].Value
+            $oldKid = [regex]::Match($content, '(?m)^JWT_CURRENT_KID=(.*)$').Groups[1].Value
+            if ([string]::IsNullOrWhiteSpace($oldSecret)) { throw "JWT_CURRENT_SECRET is empty." }
+            $bytes = New-Object byte[] 64
+            $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+            try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+            $newSecret = [Convert]::ToBase64String($bytes)
+            $newKid = "k" + ([guid]::NewGuid().ToString("N").Substring(0,16))
+            $content = [regex]::Replace($content, '(?m)^JWT_PREVIOUS_SECRET=.*$', "JWT_PREVIOUS_SECRET=$oldSecret")
+            $content = [regex]::Replace($content, '(?m)^JWT_PREVIOUS_KID=.*$', "JWT_PREVIOUS_KID=$oldKid")
+            $content = [regex]::Replace($content, '(?m)^JWT_CURRENT_SECRET=.*$', "JWT_CURRENT_SECRET=$newSecret")
+            $content = [regex]::Replace($content, '(?m)^JWT_CURRENT_KID=.*$', "JWT_CURRENT_KID=$newKid")
+            Set-Content -Path $envFile -Value $content -Encoding ascii
+            $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+            & icacls.exe $envFile /inheritance:r /grant:r "$($identity):(F)" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not restrict .env permissions." }
+            Write-Host "JWT signing key rotated. Keep the previous key until tokens signed by it have expired."
+            """; }
+
+    /** Creates a source archive without local secrets on Windows. */
+    static String packageProjectPs1(ProjectConfig c) { return """
+            $ErrorActionPreference = "Stop"
+            $root = Split-Path -Parent $PSScriptRoot
+            Set-Location $root
+            $name = Split-Path -Leaf $root
+            $parent = Split-Path -Parent $root
+            $archive = Join-Path $parent "$name-source.zip"
+            if (Test-Path $archive) { Remove-Item $archive -Force }
+            $excluded = @(".env", ".git", "target", "build", "dist", ".idea", ".vscode", "node_modules")
+            $items = Get-ChildItem -Force | Where-Object { $_.Name -notin $excluded } | ForEach-Object { $_.FullName }
+            if (-not $items) { throw "No project files found to package." }
+            Compress-Archive -Path $items -DestinationPath $archive -CompressionLevel Optimal
+            Get-FileHash -Path $archive -Algorithm SHA256
+            Write-Host "Shareable archive created without .env: $archive"
+            """; }
 
     static String agentsInstructions(ProjectConfig c) { return ProjectDocumentationTemplates.agentsInstructions(c); }
     static String securityPolicy(ProjectConfig c) { return ProjectDocumentationTemplates.securityPolicy(c); }

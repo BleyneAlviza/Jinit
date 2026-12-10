@@ -37,6 +37,21 @@ jobs:
         run: bash scripts/build.sh
       - name: Package Linux distribution and verify bundled runtime
         run: bash scripts/package.sh
+      - name: Install CLI and verify global command
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/jinit-home"
+          bash scripts/install.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          jinit --version
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: jinit-linux-java-${{ matrix.java }}
+          path: |
+            dist/jinit-*-linux.tar.gz
+            dist/jinit-*-source.zip
+          if-no-files-found: error
 
   windows:
     name: Windows build and package (Java ${{ matrix.java }})
@@ -62,3 +77,16 @@ jobs:
       - name: Package and smoke-test Windows app image
         shell: pwsh
         run: ./scripts/package-windows.ps1
+      - name: Install, verify PATH command, and uninstall
+        shell: pwsh
+        run: |
+          ./scripts/install.ps1 -NoBuild
+          jinit --version
+          ./scripts/uninstall.ps1
+          if (Get-Command jinit -ErrorAction SilentlyContinue) { throw "jinit command still exists after uninstall" }
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: jinit-windows-x64-java-${{ matrix.java }}
+          path: dist/jinit-*-windows-x64.zip
+          if-no-files-found: error

@@ -30,7 +30,7 @@ MFA, password recovery, email verification, OAuth2/OIDC and `jinit update` are n
 - The Linux `jpackage` distribution bundles its own runtime and does not require Java on the host system.
 - Internet access to `start.spring.io` for project generation.
 - The selected JDK and Maven Central access to build generated projects.
-- Docker is optional. Redis/PostgreSQL can be external services.
+- Docker is optional. Redis, PostgreSQL and MySQL can be external services.
 - To install additional Java versions through JInit, install SDKMAN once: <https://sdkman.io/install/>.
 
 ## Build and run
@@ -97,9 +97,9 @@ jinit start ./api --dry-run
 jinit start ./api --yes
 ```
 
-`doctor` checks the JDK, `mvnw`, script permissions, `.env`, manifest consistency, security profile, Docker CLI/daemon/Compose, Redis/PostgreSQL and ports. `doctor --fix` applies only safe repairs: it makes known scripts executable and restores `.env` permissions to `600`; it never follows symlinks or modifies files outside the project.
+`doctor` checks the JDK, `mvnw`, script permissions, `.env`, manifest consistency, security profile, Docker CLI/daemon/Compose, Redis, PostgreSQL/MySQL and ports. `doctor --fix` applies only safe repairs: it makes known scripts executable and restores `.env` permissions to `600`; it never follows symlinks or modifies files outside the project.
 
-`start` validates the project, creates `.env` with consent, runs `docker compose up -d` when required services are needed, and only then executes `./mvnw spring-boot:run`. Use `--dry-run` to inspect the plan without changing anything and `--no-docker` when external services are already available.
+`start` validates the project, creates `.env` with consent, starts `docker compose up -d` when support services are required, and runs the Maven Wrapper. On Windows, use `jinit start .`; you do not need to invoke `mvnw.cmd` manually. Use `--dry-run` to inspect the plan without changing anything and `--no-docker` when external services are already available.
 
 ```bash
 ./scripts/test.sh
@@ -161,6 +161,14 @@ See `docs/CLI_GUIDE.md`, `docs/INITIALIZR_API.md`, `docs/INSTALLATION.md`, `docs
 MIT licensed. Generated applications remain subject to the licenses of their dependencies.
 
  
+## Database, Docker and security in 0.7.0
+
+- Available databases: PostgreSQL, MySQL, H2, or none (without local authentication).
+- With Docker enabled, the main configuration is `application.yml` and infrastructure is defined in `compose.yaml`.
+- With Docker disabled, the main configuration is `application.properties`; provide PostgreSQL/MySQL/Redis externally.
+- Local JWT authentication is enabled by default. Use `--authentication none` only when integrating an external identity provider or when authentication should not be generated.
+- No administrator is created with a preset password. Administrator bootstrap remains explicit and requires secrets supplied by the operator.
+
 ## Windows installation
 
 A JDK 21+ is required to build the package. From the repository folder in PowerShell:

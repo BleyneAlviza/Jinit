@@ -94,6 +94,7 @@ class GeneratedScriptsTest {
 
     @Test
     void keyRotationReplacesTheSecretWithoutCorruptingEnv() throws Exception {
+        Assumptions.assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
         Assumptions.assumeTrue(commandAvailable("openssl"), "openssl is required by the generated project");
         ProjectConfig projectConfig = config();
         Path root = temp.resolve("rotation");
@@ -116,6 +117,7 @@ class GeneratedScriptsTest {
 
     @Test
     void projectArchiveNeverContainsLocalSecretsOrBuildOutput() throws Exception {
+        Assumptions.assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
         Assumptions.assumeTrue(commandAvailable("zip") && commandAvailable("unzip"));
         ProjectConfig projectConfig = config();
         Path parent = temp.resolve("archives");
