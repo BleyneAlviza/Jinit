@@ -27,5 +27,5 @@ if (Test-Path $outputJar) { Remove-Item $outputJar -Force }
 & jar --create --file $outputJar --manifest $manifest -C $classes .
 if ($LASTEXITCODE -ne 0) { throw "jar failed with exit code $LASTEXITCODE" }
 Write-Host "Built: $outputJar"
-& java -Dfile.encoding=UTF-8 -jar $outputJar self-test
+& java '-Dfile.encoding=UTF-8' -jar $outputJar self-test
 if ($LASTEXITCODE -ne 0) { throw "JInit offline self-test failed with exit code $LASTEXITCODE" }
