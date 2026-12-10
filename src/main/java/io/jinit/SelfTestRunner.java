@@ -177,7 +177,7 @@ final class SelfTestRunner {
             String exceptionHandler = Files.readString(javaRoot.resolve("config/security/AuthExceptionHandler.java"));
             String appProperties = Files.readString(authRoot.resolve("src/main/resources/application.properties"));
             String env = Files.readString(authRoot.resolve(".env.example"));
-            require(authService.contains("findByTokenHashForUpdate") && authService.contains("revokeAllForUser"),
+            require(authService.contains("findByTokenHashForUpdate") && (authService.contains("revokeAllForUser") || authService.contains("revogarTodosDoUtilizador")),
                     "refresh rotation is locked and disabled accounts revoke all refresh tokens"); checks++;
             require(authService.contains("token.getUserId().equals(authenticatedUserId)")
                     && authService.contains("findByTokenHashForUpdate(hash)"), "logout can only revoke the authenticated user's refresh token"); checks++;
