@@ -22,17 +22,24 @@ class ProjectModuleGeneratorTest {
 
     @Test
     void paymentsAndWebhooksGenerateSafeProviderScaffoldsInPortuguese() throws Exception {
-        ProjectModuleGenerator.apply(config("pt", Set.of("payments", "webhooks", "idempotency")), temp);
+        ProjectConfig portuguese = config("pt", Set.of("payments", "webhooks", "idempotency"));
+        ProjectModuleGenerator.apply(portuguese, temp);
+        GeneratedSourceLocalizer.apply(portuguese, temp);
         Path base = temp.resolve("src/main/java/ao/demo/api/modules");
         String gateway = Files.readString(base.resolve("payments/application/PaymentGateway.java"));
         String payment = Files.readString(base.resolve("payments/infrastructure/UnconfiguredPaymentGateway.java"));
         String webhook = Files.readString(base.resolve("webhooks/WebhookSignatureVerifier.java"));
         assertTrue(gateway.contains("iniciarPagamento"));
+        assertTrue(gateway.contains("Porta do fornecedor:"));
+        assertFalse(gateway.contains("Provider port:"));
         assertTrue(payment.contains("throw new IllegalStateException"));
         String paymentRequest = Files.readString(base.resolve("payments/domain/PaymentRequest.java"));
         assertTrue(paymentRequest.contains("@NotNull @Positive BigDecimal amount"));
         assertTrue(webhook.contains("HmacSHA256"));
         assertTrue(webhook.contains("MessageDigest.isEqual"));
+        String webhookController = Files.readString(base.resolve("webhooks/WebhookController.java"));
+        assertTrue(webhookController.contains("Persiste o evento"));
+        assertFalse(webhookController.contains("Persist the event"));
         assertTrue(Files.exists(base.resolve("idempotency/IdempotencyService.java")));
         assertTrue(Files.exists(temp.resolve("docs/modules/PAYMENTS.md")));
     }
