@@ -236,7 +236,7 @@ public final class CheckboxMenu {
                 String mark = selected.contains(choice.id()) ? "x" : " ";
                 String focus = index == cursor ? ">" : " ";
                 String cell = focus + " [" + mark + "] " + (index + 1) + ". "
-                        + messages.get(choice.titleKey()) + " (" + choice.id() + ")";
+                        + title(choice) + " (" + choice.id() + ")";
                 if (cell.length() > cellWidth) cell = cell.substring(0, cellWidth - 1) + "…";
                 screen.append(String.format("%-" + cellWidth + "s", cell));
             }
