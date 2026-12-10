@@ -45,7 +45,7 @@ public final class GeneratedSourceLocalizer {
             Map.entry("Prefixed hashes allow future encoder migration without invalidating existing passwords.", "Hashes com prefixo permitem migrar futuramente o codificador sem invalidar passwords existentes."),
             Map.entry("One-time bootstrap controlled exclusively by explicit environment configuration.", "Bootstrap de utilização única, controlado exclusivamente por configuração explícita do ambiente."),
             Map.entry("Pure domain model: no persistence or framework annotations.", "Modelo de domínio puro: sem persistência nem anotações de frameworks."),
-            Map.entry("Only hashes are stored. The raw token is returned once and never persisted.", "Só são armazenados hashes. O token original é devolvido uma vez e nunca é persistido."),
+            Map.entry("Only hashes are stored. The raw token is returned once and never persisted.", "Só são armazenados hashes. O token original é devolvido uma vez e nunca é persistido.")
     );
 
     private static final Map<String, String> TO_PORTUGUESE = TO_ENGLISH.entrySet().stream()
