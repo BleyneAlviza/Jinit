@@ -468,6 +468,12 @@ final class ProjectConfigBuilder {
             throw new IllegalArgumentException(msg.get("error.invalidBcrypt"));
         }
         ProjectModuleCatalog.validate(c.selectedModules(), c.selectedComponents());
+        if (c.selectedModules().contains("mfa-totp") && !c.authenticationEnabled()) {
+            throw new IllegalArgumentException(msg.get("error.moduleRequiresAuthentication"));
+        }
+        if (c.selectedModules().contains("webauthn") && !c.authenticationEnabled()) {
+            throw new IllegalArgumentException(msg.get("error.moduleRequiresAuthentication"));
+        }
         if (ProjectModuleCatalog.requiresDatabase(c.selectedModules()) && c.database().equals("none")) {
             throw new IllegalArgumentException(msg.get("error.moduleRequiresDatabase"));
         }
