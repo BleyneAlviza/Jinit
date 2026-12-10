@@ -319,7 +319,7 @@ public final class ProjectModuleGenerator {
                                 || key == null || !key.matches("[A-Za-z0-9._~-]{16,128}")) return false;
                         try {
                             byte[] digest = MessageDigest.getInstance("SHA-256")
-                                    .digest((namespace + "\u0000" + key).getBytes(StandardCharsets.UTF_8));
+                                    .digest((namespace + ":" + key).getBytes(StandardCharsets.UTF_8));
                             String keyHash = java.util.HexFormat.of().formatHex(digest);
                             repository.saveAndFlush(new IdempotencyRecord(keyHash));
                             return true;
