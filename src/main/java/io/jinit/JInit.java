@@ -781,7 +781,16 @@ public final class JInit {
         Files.createDirectories(testRoot.resolve("config/security"));
         Files.createDirectories(testRoot.resolve("architecture"));
 
-        write(javaRoot.resolve("config/security/SecurityConfig.java"), securityConfig(c.packageName(), rateLimitClassName(c)));
+        String securityConfiguration = securityConfig(c.packageName(), rateLimitClassName(c));
+        if (c.selectedModules().contains("webhooks")) {
+            String publicMatchers = ".requestMatchers(\"/actuator/health\", \"/api/public/**\", \"/api/auth/**\").permitAll()";
+            String webhookMatchers = ".requestMatchers(\"/actuator/health\", \"/api/public/**\", \"/api/auth/**\", \"/api/webhooks/**\").permitAll()";
+            if (!securityConfiguration.contains(publicMatchers)) {
+                throw new IOException("Não foi possível permitir webhooks sem alterar a cadeia de segurança esperada.");
+            }
+            securityConfiguration = securityConfiguration.replace(publicMatchers, webhookMatchers);
+        }
+        write(javaRoot.resolve("config/security/SecurityConfig.java"), securityConfiguration);
         write(javaRoot.resolve("config/security/JwtProperties.java"), jwtProperties(c.packageName()));
         write(javaRoot.resolve("config/security/JwtKeyRing.java"), jwtKeyRing(c.packageName()));
         write(javaRoot.resolve("config/security/RotatingJwtDecoder.java"), jwtDecoder(c.packageName()));
