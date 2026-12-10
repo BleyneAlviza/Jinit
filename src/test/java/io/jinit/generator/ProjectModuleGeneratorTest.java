@@ -36,6 +36,16 @@ class ProjectModuleGeneratorTest {
     }
 
     @Test
+    void webAuthnCreatesCredentialAndChallengeContracts() throws Exception {
+        ProjectModuleGenerator.apply(config("pt", Set.of("webauthn")), temp);
+        Path base = temp.resolve("src/main/java/ao/demo/api/modules/webauthn");
+        assertTrue(Files.exists(base.resolve("WebAuthnCredential.java")));
+        String challenges = Files.readString(base.resolve("WebAuthnChallengeStore.java"));
+        assertTrue(challenges.contains("guardarDesafio"));
+        assertTrue(Files.exists(temp.resolve("docs/modules/WEBAUTHN.md")));
+    }
+
+    @Test
     void paymentScaffoldUsesEnglishMethodsForEnglishProjects() throws Exception {
         ProjectModuleGenerator.apply(config("en", Set.of("payments")), temp);
         Path gateway = temp.resolve("src/main/java/ao/demo/api/modules/payments/application/PaymentGateway.java");
