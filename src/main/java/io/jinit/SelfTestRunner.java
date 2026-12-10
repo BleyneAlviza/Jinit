@@ -129,8 +129,15 @@ final class SelfTestRunner {
             require(!generatedProperties.contains("spring.data.redis.host=") && !generatedEnv.contains("REDIS_PASSWORD"), "disabled Redis omitted from generated files"); checks++;
             require(!Files.exists(generatedRoot.resolve("src/main/resources/application.yml")), "application.yml is omitted when Docker is disabled"); checks++;
             require(!Files.exists(generatedRoot.resolve("compose.yaml")), "no compose file when Docker is disabled"); checks++;
-            require(runBashSyntax(generatedRoot.resolve("scripts/bootstrap-env.sh")), "generated bootstrap shell syntax"); checks++;
-            require(runBashSyntax(generatedRoot.resolve("scripts/rotate-jwt-keys.sh")), "generated key rotation shell syntax"); checks++;
+            boolean windowsHost = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+            if (windowsHost) {
+                require(runPowerShellSyntax(generatedRoot.resolve("scripts/bootstrap-env.ps1")), "generated PowerShell bootstrap syntax"); checks++;
+                require(runPowerShellSyntax(generatedRoot.resolve("scripts/rotate-jwt-keys.ps1")), "generated PowerShell key rotation syntax"); checks++;
+                require(runPowerShellSyntax(generatedRoot.resolve("scripts/package-project.ps1")), "generated PowerShell packaging syntax"); checks++;
+            } else {
+                require(runBashSyntax(generatedRoot.resolve("scripts/bootstrap-env.sh")), "generated bootstrap shell syntax"); checks++;
+                require(runBashSyntax(generatedRoot.resolve("scripts/rotate-jwt-keys.sh")), "generated key rotation shell syntax"); checks++;
+            }
         } finally { deleteTree(generatedRoot); }
 
         Path authRoot = Files.createTempDirectory("jinit-generated-auth-self-test-");
@@ -208,6 +215,18 @@ final class SelfTestRunner {
         require(generatedSecurityConfig.contains("corsConfigurationSource(allowedOrigins)"), "generated CORS wiring passes allowed origins"); checks++;
         } finally { deleteTree(redisRoot); }
         System.out.println("[self-test] " + msg.get("selftest.pass", checks));
+    }
+
+    private static boolean runPowerShellSyntax(Path script) throws IOException, InterruptedException {
+        String parser = "$tokens = $null; $errors = $null; "
+                + "[System.Management.Automation.Language.Parser]::ParseFile($args[0], [ref]$tokens, [ref]$errors) > $null; "
+                + "if ($errors.Count -gt 0) { $errors | ForEach-Object { [Console]::Error.WriteLine($_) }; exit 1 }";
+        Process process = new ProcessBuilder("pwsh", "-NoProfile", "-NonInteractive", "-Command",
+                parser, script.toAbsolutePath().toString()).redirectErrorStream(true).start();
+        try (InputStream output = process.getInputStream()) {
+            output.transferTo(java.io.OutputStream.nullOutputStream());
+        }
+        return process.waitFor() == 0;
     }
 
     private static boolean runBashSyntax(Path script) throws IOException, InterruptedException {
