@@ -143,21 +143,21 @@ final class ProjectTemplates {
         if (c.projectLanguage().equalsIgnoreCase("en")) {
             StringBuilder text = new StringBuilder("# Docker — ").append(c.name()).append("\n\n");
             text.append("Generated files: `compose.yaml`, `Dockerfile`, `.dockerignore`, `.env.example`, and `application-docker.yml`.\n\n");
-            text.append("## Start services\n\n```bash\n./scripts/bootstrap-env.sh\ndocker compose up -d\nSPRING_PROFILES_ACTIVE=docker ./mvnw spring-boot:run\n```\n\n");
+            text.append("## Start services\n\n```bash\n./scripts/bootstrap-env.sh\ndocker compose up -d\nset -a && . ./.env && set +a\n./mvnw spring-boot:run\n```\n\n");
             if (c.usesRedis()) text.append("Redis (`redis:6379` inside the Compose network; `127.0.0.1:6379` from the host) is used by distributed rate limiting.\n");
             if (c.database().equals("postgres")) text.append("PostgreSQL (`postgres:5432` inside the network; `127.0.0.1:5432` from the host) uses DATABASE_USERNAME and DATABASE_PASSWORD.\n");
             if (c.database().equals("h2")) text.append("H2 does not run in a container. In-memory data is lost when the application stops.\n");
-            text.append("\nThe application runs on the host and uses `localhost`. When running the application inside Compose, use the `docker` profile and service names such as `redis` and `postgres`.\n");
+            text.append("\nThe application runs on the host and uses the published `localhost` ports. Only when the application itself runs inside the Compose network, activate `SPRING_PROFILES_ACTIVE=docker` so `application-docker.yml` uses the service names `redis` and `postgres`.\n");
             text.append("\nA real `.env` file is not versioned. Never commit or share real secrets.\n");
             return text.toString();
         }
         StringBuilder text = new StringBuilder("# Docker — ").append(c.name()).append("\n\n");
         text.append("Ficheiros gerados: `compose.yaml`, `Dockerfile`, `.dockerignore`, `.env.example` e `application-docker.yml`.\n\n");
-        text.append("## Arranque\n\n```bash\n./scripts/bootstrap-env.sh\ndocker compose up -d\nSPRING_PROFILES_ACTIVE=docker ./mvnw spring-boot:run\n```\n\n");
+        text.append("## Arranque\n\n```bash\n./scripts/bootstrap-env.sh\ndocker compose up -d\nset -a && . ./.env && set +a\n./mvnw spring-boot:run\n```\n\n");
         if (c.usesRedis()) text.append("Redis (`redis:6379` no interior da rede; `127.0.0.1:6379` no host) é usado pelo limitador distribuído.\n");
         if (c.database().equals("postgres")) text.append("PostgreSQL (`postgres:5432` na rede; `127.0.0.1:5432` no host) usa as variáveis DATABASE_USERNAME e DATABASE_PASSWORD.\n");
         if (c.database().equals("h2")) text.append("H2 não cria contentor. Os dados em memória desaparecem quando a aplicação para.\n");
-        text.append("\nA aplicação na pasta do projecto corre no host e usa `localhost`. Dentro do Compose, use o perfil `docker` para usar os nomes de serviço `redis` e `postgres`.\n");
+        text.append("\nA aplicação corre no host e usa as portas publicadas em `localhost`. Apenas quando a própria aplicação corre dentro da rede do Compose active `SPRING_PROFILES_ACTIVE=docker`, para que `application-docker.yml` use os nomes de serviço `redis` e `postgres`.\n");
         text.append("\nNão existe `.env` versionado. Nunca comite segredos reais.\n");
         return text.toString();
     }

@@ -57,6 +57,14 @@ class GenerationTest {
     }
 
     @Test
+    void dockerGuideSeparatesHostAndContainerProfiles() {
+        String guide = ProjectTemplates.dockerGuide(config("postgres", "standard", true, true, false));
+        assertTrue(guide.contains("docker compose up -d"), guide);
+        assertTrue(guide.contains("./mvnw spring-boot:run"), guide);
+        assertFalse(guide.contains("SPRING_PROFILES_ACTIVE=docker ./mvnw"), guide);
+    }
+
+    @Test
     void dockerGenerationRejectsJava27UntilOfficialMavenImageExists() {
         ProjectConfig java27 = new ProjectConfig("lumi", "lumi", "27", "layered", "postgres", "standard",
                 true, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."), true,

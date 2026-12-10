@@ -5,8 +5,11 @@ Quando Docker é seleccionado, o JInit gera `compose.yaml`, `Dockerfile`, `.dock
 ```bash
 ./scripts/bootstrap-env.sh
 docker compose up -d
-SPRING_PROFILES_ACTIVE=docker ./mvnw spring-boot:run
+set -a && . ./.env && set +a
+./mvnw spring-boot:run
 ```
+
+A aplicação corre no host e usa as portas publicadas em `localhost`; o perfil predefinido já aponta para `localhost`. O perfil `docker` (`application-docker.yml`) usa os nomes de serviço `postgres` e `redis` e só deve ser activado quando a própria aplicação corre dentro da rede do Compose.
 
 O Compose disponibiliza serviços de apoio, como PostgreSQL e Redis quando necessários. A geração não exige contentores em execução. A aplicação deve ser iniciada depois de os serviços estarem saudáveis.
 
