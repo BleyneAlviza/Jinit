@@ -10,6 +10,7 @@
 - Resolve pré-requisitos e dependências conhecidos; Payments inclui Webhooks e Idempotency e exige base de dados/JPA.
 - Regista componentes e módulos seleccionados em jinit-manifest.json e valida estruturas e dependências geradas.
 - A arquitectura Modular deixa de forçar módulos de negócio que o utilizador não seleccionou.
+- A selecção de componentes gera classes nas camadas próprias de Layered, Hexagonal, Clean e Modular; o Mapper recebe os packages certos de Entity e DTO.
 
 ### Português e inglês
 - Separa o idioma da interface do idioma do projecto gerado.
@@ -24,7 +25,7 @@
 
 ### Limitações explícitas
 - Módulos de pagamentos, MFA TOTP, WebAuthn, uploads, SSRF, password breach check e field encryption fornecem scaffolds/contratos; não representam integrações completas nem certificação de segurança.
-- A navegação multi-select actual apresenta checkboxes e aceita IDs/números separados por vírgulas; navegação por setas/Space ainda não está disponível.
+- O menu multi-select apresenta checkboxes adaptáveis a 1, 2 ou 3 colunas; em terminais interactivos permite navegar com setas, marcar/desmarcar com Espaço, limpar com C e confirmar com Enter. Em CI e terminais sem TTY mantém a entrada numerada.
 - A CI e testes locais da branch são pré-requisitos antes de publicar a tag 1.0.0.
 
 ## 0.7.0-SNAPSHOT — portabilidade, base de dados e baseline de segurança
