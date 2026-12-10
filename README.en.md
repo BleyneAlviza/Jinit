@@ -26,7 +26,7 @@ MFA, password recovery, email verification, OAuth2/OIDC and `jinit update` are n
 ## Requirements
 
 - JDK 21+ to build JInit from source.
-- Java runtime 21+ (JRE or JDK) to run a prebuilt JAR or the PATH installation.
+- Java runtime 21+ only to run a prebuilt JAR directly; Linux/Windows app-image installations include their own runtime.
 - Linux and Windows `jpackage` app-images bundle their own runtime and do not require Java on the host system.
 - Internet access to `start.spring.io` for project generation.
 - The selected JDK and Maven Central access to build generated projects.
@@ -49,6 +49,8 @@ Install a user-local launcher on Linux:
 export PATH="$HOME/.local/bin:$PATH"
 jinit --version
 ```
+
+The Linux installer copies the app-image with its bundled runtime into `~/.local/lib/jinit/app`; no separate Java runtime is needed on PATH after installation.
 
 ## Inspect Java and Spring Boot releases
 
