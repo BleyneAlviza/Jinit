@@ -1,53 +1,83 @@
-# Build e verificação — JInit 0.7.0-SNAPSHOT
+# Build e verificação — JInit 1.0.0-SNAPSHOT
 
-## Estado actual
+## Estado da branch
 
-A branch de trabalho é feat/0.7.0, criada a partir da feat/0.6.0 (commit 545d58b).
+- Branch: `feat/1.0.0`
+- Commit validado: `6c1d8129ca850e35d625d005497e569de4ad3317`
+- Data da CI: 10-12-2026
+- Estado: **CI e análise de segurança aprovadas**.
+- Ainda não existe release/tag `1.0.0`; esta branch permanece em Snapshot.
 
-### CI verificada
+## CI multiplataforma
 
-A execução da CI no commit 055f6ef (10-12-2026) concluiu com sucesso as quatro combinações:
+Execução: [CI #291](https://github.com/BleyneAlviza/Jinit/actions/runs/48544871621)
 
-| Sistema | JDK | Suite Maven | Self-test | Pacote | Instalação global |
-|---|---:|---|---|---|---|
-| Linux x64 | 21 | PASS — 114 testes, 0 falhas/erros | PASS — 67 verificações | app-image com runtime | PASS |
-| Linux x64 | 25 | PASS — 114 testes, 0 falhas/erros | PASS — 67 verificações | app-image com runtime | PASS |
-| Windows x64 | 21 | PASS — 114 testes, 0 falhas/erros | PASS — 69 verificações | ZIP com jinit.exe e runtime | PASS |
-| Windows x64 | 25 | PASS — 114 testes, 0 falhas/erros | PASS — 69 verificações | ZIP com jinit.exe e runtime | PASS |
+| Sistema | JDK | Suite Maven | Self-test | Empacotamento e instalação |
+|---|---:|---:|---:|---|
+| Linux x64 | 21 | 142 testes; 0 falhas/erros; 1 ignorado | 67 verificações | PASS |
+| Linux x64 | 25 | 142 testes; 0 falhas/erros; 1 ignorado | 67 verificações | PASS |
+| Windows x64 | 21 | 142 testes; 0 falhas/erros; 5 ignorados | 69 verificações | PASS |
+| Windows x64 | 25 | 142 testes; 0 falhas/erros; 5 ignorados | 69 verificações | PASS |
 
-Alguns testes são condicionais à plataforma e aparecem como ignorados quando não podem ser executados naquele sistema. Não houve falhas nem erros na matriz.
+Os testes ignorados são condicionais à plataforma/ambiente. Nenhuma combinação apresentou falhas ou erros.
 
-A CI confirmou:
-- compilação Maven e build autónomo;
-- geração e extracção da app-image Linux;
-- geração do ZIP Windows e execução de jinit.exe --version;
-- instalação do comando jinit no PATH de utilizador nos dois sistemas;
-- execução do self-test e testes de scripts PowerShell;
-- teste Windows para confirmar que o ZIP de partilha preserva .env.example e exclui .env, .env.local e .env.production.
+A matriz confirmou:
+- suite Maven e compilação do CLI;
+- self-test offline;
+- validação sintáctica dos instaladores/updaters Bash e PowerShell;
+- geração de app-image com runtime Java e smoke test;
+- instalação do comando no PATH do utilizador e verificação de execução;
+- instalação/desinstalação nos ambientes cobertos pelo workflow;
+- criação dos artefactos de distribuição Linux e Windows.
 
-A execução 48525891711 acrescenta uma verificação explícita do desinstalador Linux, confirmando a remoção do comando e da app-image. O resultado dessa execução deve ser consultado antes de fechar a fase.
+## Projecto Spring Boot gerado com todos os módulos
 
-### Alterações da fase 0.7
+O job Linux/JDK 21 gerou um projecto Spring Boot com:
+- arquitectura Modular;
+- Java 21 e Spring Boot 4.2.0;
+- H2, autenticação JWT e perfil development;
+- componentes estruturais seleccionados;
+- todos os módulos opcionais seleccionados;
+- pacote adicional Lombok;
+- idioma de projecto português.
 
-- MySQL acrescentado ao catálogo de bases de dados e às dependências geradas.
-- Com Docker: application.yml e compose.yaml; sem Docker: application.properties.
-- Configuração de MySQL + Redis no perfil Docker corrigida para não duplicar a raiz YAML spring.
-- Instaladores Linux e Windows colocam jinit no PATH do utilizador.
-- As app-images Linux e Windows incluem runtime Java.
-- O ZIP de projecto gerado no Windows exclui ficheiros de segredos .env* excepto .env.example.
-- Matriz OWASP e documentação de segurança alinhadas com o código realmente gerado.
+O projecto gerado executou `./mvnw clean verify`: **21 testes, 0 falhas, 0 erros e 2 ignorados; BUILD SUCCESS**. Isto valida geração, compilação e testes do conjunto integrado de módulos. Não significa que todos os módulos sejam integrações de produção: ver SECURITY-SCOPE.md.
 
-## Cobertura herdada da 0.6.0
+## Análise de segurança
 
-A documentação da 0.6.0 regista 224 testes em projectos gerados, distribuídos pelas quatro arquitecturas e pelas matrizes Java 17/21/25. Esses resultados são validação histórica local e não foram repetidos integralmente pela CI da 0.7.0.
+Execução: [Security #113](https://github.com/BleyneAlviza/Jinit/actions/runs/48544871525)
 
-## Limitações e trabalho ainda aberto
+| Controlo | Resultado |
+|---|---|
+| Gitleaks — secret scanning | PASS |
+| CodeQL — SAST | PASS |
+| Trivy — dependências/configuração | PASS |
+| CycloneDX — geração SBOM | PASS |
 
-- A CI valida geração e empacotamento Docker; não executa docker compose up nem testa ligações reais a PostgreSQL, MySQL ou Redis.
-- O workflow release.yml foi actualizado para empacotar Linux e Windows, mas ainda não foi executado por tag ou workflow_dispatch; os artefactos da matriz CI estão disponíveis no próprio run.
-- O menu interactivo continua numerado. Navegação por setas e checkboxes de multi-selecção ainda não foram implementadas.
-- MFA, recuperação de password, verificação de email e OAuth2/OIDC para login continuam fora do âmbito.
-- Ainda não existe gate automático de CVE/SCA, SBOM, SAST/DAST ou pentest independente.
-- Não existe certificação de segurança nem garantia de ausência de vulnerabilidades.
+A aprovação destas ferramentas não equivale a pentest, auditoria independente ou certificação de segurança.
 
-A baseline de segurança reduz omissões frequentes, mas o programador continua responsável pela autorização das regras de negócio, pela configuração de produção, pelo frontend e pela infraestrutura. Ver OWASP-COVERAGE.md e SECURITY-SCOPE.md.
+## Artefactos da CI
+
+Foram publicados quatro artefactos temporários no run #291:
+- `jinit-linux-java-21`
+- `jinit-linux-java-25`
+- `jinit-windows-x64-java-21`
+- `jinit-windows-x64-java-25`
+
+Os artefactos estão associados à execução da CI e têm expiração indicada pelo GitHub para 10-03-2027. Não são ainda uma release pública/versionada.
+
+## Limitações e trabalho antes da release
+
+- O workflow `release.yml` ainda não foi executado por tag; não há release/tag 1.0.0 publicada.
+- A CI não executou `docker compose up`, nem integrou contentores PostgreSQL/Redis reais.
+- O teste integrado de todos os módulos compila e testa os contratos gerados, mas não substitui testes de fornecedores externos, protocolos completos ou cenários de produção.
+- MFA TOTP, WebAuthn, SSRF, password breach check e field encryption continuam a ter contratos/scaffolds e precisam das integrações descritas em SECURITY-SCOPE.md.
+- Payments não inclui gateway real; Webhooks ainda precisa de processamento/reconciliação de negócio; Idempotency ainda não implementa TTL e replay da resposta.
+- Resource Ownership exige aplicação explícita das regras de propriedade em cada caso de uso.
+- Não foi realizado pentest independente, DAST ou teste de carga.
+
+## Conclusão
+
+A branch `feat/1.0.0` passou a CI nas quatro combinações Linux/Windows e Java 21/25 e passou os três controlos automatizados de segurança mais geração SBOM. O projecto de integração com todos os módulos também foi gerado, compilado e testado com sucesso.
+
+**Estado correcto: candidata tecnicamente validada pela CI, mas ainda não publicada como release 1.0.0.** A conclusão de produção depende das integrações externas e validações adicionais listadas acima.
