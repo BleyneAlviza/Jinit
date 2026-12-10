@@ -436,7 +436,7 @@ final class ProjectTemplates {
                 JWT_PREVIOUS_KID=
                 JWT_PREVIOUS_SECRET=
                 JWT_ACCESS_TTL=%s
-                %s%s
+                %s%s%s
                 """.formatted(header, c.name(), redis, c.bcryptStrength(), c.rateLimit(), c.rateLimitMaxRequests(),
                 c.rateLimitWindow(), c.rateLimitBanDuration(), c.rateLimitFailOpen(), c.name(), c.name(),
                 c.accessTokenTtl(), database, webhook, bootstrap);
