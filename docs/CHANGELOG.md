@@ -1,5 +1,15 @@
 # Changelog
 
+## Validação CI — 10-12-2026
+
+- CI #291 aprovada em Linux e Windows, com JDK 21 e 25.
+- Suite JInit: 142 testes por ambiente, sem falhas ou erros; testes ignorados são condicionais à plataforma.
+- Self-test: 67 verificações Linux e 69 Windows, todas aprovadas.
+- Projecto gerado com todos os módulos: 21 testes, 0 falhas/erros e 2 ignorados.
+- Gitleaks, CodeQL e Trivy aprovados; SBOM CycloneDX gerado.
+- O wizard filtra os pacotes adicionais pelo catálogo da versão Spring Boot escolhida.
+- Não foi criada release/tag 1.0.0; a versão permanece Snapshot e as limitações de integração constam em SECURITY-SCOPE.md.
+
 ## 1.0.0-SNAPSHOT — scaffold modular, internacionalização e actualizações
 
 ### Complementos desta revisão
