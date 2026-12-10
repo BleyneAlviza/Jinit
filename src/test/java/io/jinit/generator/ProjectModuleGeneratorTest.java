@@ -36,8 +36,8 @@ class ProjectModuleGeneratorTest {
         assertTrue(gateway.contains("iniciarPagamento"));
         assertTrue(gateway.contains("Porta do fornecedor:"));
         assertFalse(gateway.contains("Provider port:"));
-        assertTrue(payment.contains("throw new IllegalStateException"));
-        assertTrue(paymentService.contains("idempotency.reservar(\"payments:\" + authenticatedSubject, idempotencyKey)"));
+        assertTrue(payment.contains("PaymentGatewayException"));
+        assertTrue(paymentService.contains("idempotency.reivindicar(namespace, idempotencyKey, fingerprint)"));
         assertTrue(paymentService.contains("Chave de idempotência já utilizada"));
         assertTrue(paymentController.contains("@RequestHeader(\"Idempotency-Key\")"));
         assertTrue(paymentController.contains("Principal principal"));
@@ -66,6 +66,22 @@ class ProjectModuleGeneratorTest {
         assertTrue(Files.exists(base.resolve("webhooks/WebhookEventRepository.java")));
         assertTrue(Files.exists(base.resolve("idempotency/IdempotencyService.java")));
         assertTrue(Files.exists(temp.resolve("docs/modules/PAYMENTS.md")));
+        assertTrue(paymentService.contains("RETRYABLE_FAILURE"));
+        assertTrue(paymentService.contains("UNKNOWN_OUTCOME"));
+        assertTrue(paymentService.contains("chaveEstavel"));
+        assertTrue(idempotencyEntity.contains("request_fingerprint"));
+        assertTrue(idempotencyEntity.contains("expires_at"));
+        assertTrue(idempotencyEntity.contains("provider_reference"));
+        assertTrue(idempotencyService.contains("reclaimExpired"));
+        assertTrue(idempotencyService.contains("FINGERPRINT_CONFLICT"));
+        assertTrue(Files.exists(base.resolve("idempotency/IdempotencyStatus.java")));
+        assertTrue(webhookEventStore.contains("PayloadFingerprint.fingerprint(payload)"));
+        assertTrue(webhookEventStore.contains("DUPLICATE_SAME_PAYLOAD"));
+        assertTrue(webhookController.contains("HttpStatus.CONFLICT"));
+        assertTrue(Files.exists(base.resolve("webhooks/PayloadFingerprint.java")));
+        assertTrue(Files.exists(base.resolve("webhooks/WebhookRegistration.java")));
+        assertTrue(Files.exists(temp.resolve("src/test/java/ao/demo/api/modules/payments/PaymentIdempotencyTest.java")));
+        assertTrue(Files.exists(temp.resolve("src/test/java/ao/demo/api/modules/webhooks/WebhookIdempotencyTest.java")));
     }
 
     @Test
