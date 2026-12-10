@@ -46,7 +46,7 @@ final class ProjectConfigBuilder {
     }
 
     ProjectConfig interactiveConfig(Map<String, String> options, InitializrClient.Metadata metadata,
-                                                   String recommendedBoot) throws IOException {
+                                                   String recommendedBoot) throws IOException, InterruptedException {
         Scanner scanner = new Scanner(System.in);
         Menu menu = new Menu(Console.system(), msg);
         System.out.println("\n " + msg.get("app.title"));
@@ -253,8 +253,10 @@ final class ProjectConfigBuilder {
         if (options.containsKey("--packages")) {
             selectedPackages = ProjectModuleCatalog.parsePackages(options.get("--packages"));
         } else {
+            // Present only packages supported by the Spring Boot version selected above.
+            Set<String> versionDependencies = new InitializrClient().dependencies(metadata, bootVersion);
             List<ProjectModuleCatalog.Choice> packageChoices =
-                    ProjectModuleCatalog.packageChoices(metadata.dependencyIds());
+                    ProjectModuleCatalog.packageChoices(versionDependencies);
             selectedPackages = packageChoices.isEmpty() ? Set.of()
                     : new CheckboxMenu(Console.system(), msg).select(
                             msg.get("prompt.packages"), packageChoices, Set.of());
