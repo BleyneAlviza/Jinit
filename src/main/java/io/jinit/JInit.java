@@ -1005,6 +1005,9 @@ public final class JInit {
     static String compose(ProjectConfig c) { return ProjectTemplates.compose(c); }
     private static String gitignore() { return ProjectTemplates.gitignore(); }
     static String bootstrapEnv(ProjectConfig c) { return ProjectTemplates.bootstrapEnv(c); }
+    static String bootstrapEnvPs1(ProjectConfig c) { return ProjectTemplates.bootstrapEnvPs1(c); }
+    static String rotateKeysPs1(ProjectConfig c) { return ProjectTemplates.rotateKeysPs1(c); }
+    static String packageProjectPs1(ProjectConfig c) { return ProjectTemplates.packageProjectPs1(c); }
     static String packageProjectScript(ProjectConfig c) { return ProjectTemplates.packageProjectScript(c); }
     static String rotateKeysScript(ProjectConfig c) { return ProjectTemplates.rotateKeysScript(c); }
     private static String agentsInstructions(ProjectConfig c) { return ProjectTemplates.agentsInstructions(c); }
