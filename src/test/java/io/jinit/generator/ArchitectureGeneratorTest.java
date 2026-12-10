@@ -1,5 +1,6 @@
 package io.jinit.generator;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.jinit.domain.ProjectConfig;
 import java.nio.file.Files;
@@ -47,13 +48,13 @@ class ArchitectureGeneratorTest {
     }
 
     @Test
-    void modularMonolithGeneratesExplicitBoundaries() throws Exception {
+    void modularArchitectureDoesNotForceOptionalBusinessModules() throws Exception {
         ArchitectureGenerator.apply(config("modular"), temp);
-        Path base = temp.resolve("src/main/java/ao/demo/api/modules");
-        for (String module : new String[]{"users", "authentication", "notifications", "payments"}) {
-            assertTrue(Files.exists(base.resolve(module)), module);
-        }
-        assertTrue(Files.exists(temp.resolve("src/main/java/ao/demo/api/shared/SharedKernel.java")));
-        assertTrue(Files.exists(base.resolve("authentication/AuthenticationFacade.java")));
+        Path base = temp.resolve("src/main/java/ao/demo/api");
+        assertTrue(Files.exists(base.resolve("shared/SharedKernel.java")));
+        assertFalse(Files.exists(base.resolve("modules/users")));
+        assertFalse(Files.exists(base.resolve("modules/authentication")));
+        assertFalse(Files.exists(base.resolve("modules/notifications")));
+        assertFalse(Files.exists(base.resolve("modules/payments")));
     }
 }
