@@ -1,5 +1,20 @@
 # Instalação do JInit
 
+## Windows (0.7.0-SNAPSHOT)
+
+Em PowerShell, na raiz do repositório:
+
+```powershell
+.\\scripts\\package-windows.ps1
+.\\scripts\\install.ps1
+jinit --version
+```
+
+O pacote `jinit-0.7.0-SNAPSHOT-windows-x64.zip` é uma app-image criada por `jpackage`, com runtime Java incluído. A instalação é por utilizador em `%LOCALAPPDATA%\\Programs\\JInit`, cria o comando `jinit.cmd` e acrescenta a pasta `bin` ao PATH do utilizador. Abre um novo terminal depois da instalação. Para remover: `pwsh -File .\\scripts\\uninstall.ps1`.
+
+A app-image tem de ser construída num Windows x64 com JDK 21+; uma app-image criada em Linux não é executável no Windows.
+
+
 ## Requisitos
 
 - JDK 21 ou superior para compilar o JInit a partir do código-fonte.

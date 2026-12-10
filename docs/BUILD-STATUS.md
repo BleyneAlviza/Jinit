@@ -1,11 +1,11 @@
-# Build and verification status — JInit 0.6.0-SNAPSHOT
+# Build and verification status — JInit 0.7.0-SNAPSHOT
 
 ## Current status
 
-- Branch: `feat/0.6.0` (not pushed; no remote CI run for 0.6.0).
+- Branch de base: `feat/0.6.0`, enviada pelo utilizador em 10-12-2026 no commit `545d58b`. A branch `feat/0.7.0` foi criada a partir desse commit; a CI desta versão ainda está pendente.
 - JInit suite: `mvn --batch-mode --no-transfer-progress clean verify` — **108 tests, 0 failures, 0 errors, 0 skipped**, exit 0 on JDK 21.0.13.1 and Zulu JDK 25.0.1.
 - Offline build/self-test: `bash scripts/build.sh` — exit 0, **63 checks passed** on both runtimes.
-- Packaging: `bash scripts/package.sh` — creates the Linux runtime tarball and source ZIP for `0.6.0-SNAPSHOT`; see `TEST_REPORT.md`.
+- Linux packaging permanece disponível. O suporte Windows está a ser acrescentado com `scripts/build.ps1`, `scripts/package-windows.ps1` e instalação PowerShell; ainda não foi executado num Windows local.
 - Generated applications: **224 tests, 0 failures**, covering all four architectures on Java 21 (baseline and JWT), Java 17, and Java 25 with Docker/PostgreSQL/Redis/JWT configuration.
 - Runtime checks: the four Java 21 baseline applications and the four Java 21 JWT applications started, answered HTTP 200 health/flow requests and shut down gracefully.
 - Docker: daemon and Compose plugin confirmed through `jinit doctor` (`Docker 29.1.3`, `Compose v5.5.1`); four Compose files and Dockerfiles validated statically. **No containers were started.**

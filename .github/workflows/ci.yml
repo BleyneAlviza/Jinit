@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Build and test (Java ${{ matrix.java }})
+  linux:
+    name: Linux build and package (Java ${{ matrix.java }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -25,19 +25,40 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
       - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
-
       - name: Run Maven test suite
         run: mvn --batch-mode --no-transfer-progress clean verify
-
-      - name: Compile Java 21-compatible standalone CLI and run offline self-test
+      - name: Compile standalone CLI and run offline self-test
         run: bash scripts/build.sh
-
       - name: Package Linux distribution and verify bundled runtime
         run: bash scripts/package.sh
+
+  windows:
+    name: Windows build and package (Java ${{ matrix.java }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ["21", "25"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up JDK ${{ matrix.java }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Run Maven test suite
+        run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Build standalone CLI and run offline self-test
+        shell: pwsh
+        run: ./scripts/build.ps1
+      - name: Package and smoke-test Windows app image
+        shell: pwsh
+        run: ./scripts/package-windows.ps1

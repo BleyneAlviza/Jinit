@@ -1,6 +1,6 @@
 # jinit — Inicializador seguro de projectos Spring Boot
 
-**Versão 0.6.0-SNAPSHOT** — CLI Java que consulta o Spring Initializr e gera projectos Spring Boot com arquitectura, segurança, base de dados e Docker configuráveis.
+**Versão 0.7.0-SNAPSHOT** — CLI Java que consulta o Spring Initializr e gera projectos Spring Boot com arquitectura, segurança, base de dados e Docker configuráveis.
 
 Princípio: **Seguro por omissão. Configurável por desenho. Fácil de entender.**
 
@@ -159,3 +159,16 @@ A interface da CLI pode estar em português ou inglês. A documentação do proj
 Consulta `docs/CLI_GUIDE.md`, `docs/INITIALIZR_API.md`, `docs/INSTALLATION.md`, `docs/TOOLCHAIN.md`, `docs/I18N.md`, `docs/AUTHENTICATION.md`, `docs/SECURITY_CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/TEST_REPORT.md` e `docs/AUDIT_REPORT.md`.
 
 Licença MIT. As aplicações geradas permanecem sujeitas às licenças das respectivas dependências.
+
+ 
+## Instalação no Windows
+
+Requer JDK 21+ para construir o pacote. No PowerShell, na raiz do repositório:
+
+```powershell
+.\scripts\package-windows.ps1
+.\scripts\install.ps1
+jinit --version
+```
+
+O pacote Windows x64 inclui um runtime Java próprio. A instalação é por utilizador em `%LOCALAPPDATA%\Programs\JInit` e adiciona o comando `jinit` ao PATH do utilizador. Abre um novo terminal depois da instalação. Para remover: `pwsh -File .\scripts\uninstall.ps1`.

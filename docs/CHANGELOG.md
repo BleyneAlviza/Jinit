@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0-SNAPSHOT — portabilidade da CLI
+
+- Adiciona scripts PowerShell para compilar, empacotar, instalar e remover o JInit no Windows.
+- Gera uma app-image Windows x64 com `jpackage` e runtime incluído; valida a extracção e execução de `jinit.exe --version`.
+- A instalação Windows é por utilizador e adiciona o comando `jinit` ao PATH do utilizador.
+- O instalador Linux passa a persistir `~/.local/bin` no perfil Bash/Zsh, em vez de apenas imprimir uma instrução temporária.
+- A CI inclui validação em Windows, além da matriz Linux.
+
+
+
 ## 0.6.0-SNAPSHOT — fronteiras de arquitectura e validação Docker
 
 ### Arquitectura e autenticação
