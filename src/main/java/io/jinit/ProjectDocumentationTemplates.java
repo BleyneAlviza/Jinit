@@ -227,6 +227,8 @@ final class ProjectDocumentationTemplates {
               "projectLanguage": "%s",
               "build": "maven",
               "architecture": "%s",
+              "selectedComponents": [%s],
+              "selectedModules": [%s],
               "database": "%s",
               "docker": %s,
               "security": "spring-security+jwt-hs512",
@@ -245,7 +247,10 @@ final class ProjectDocumentationTemplates {
               "rateLimitStorage": "%s",
               "dependencies": [%s]
             }
-            """.formatted(Brand.VERSION, c.name(), c.packageName(), c.javaVersion(), c.springBootVersion(), c.projectLanguage(), c.architecture(), c.database(), c.docker(), c.securityProfile(),
+            """.formatted(Brand.VERSION, c.name(), c.packageName(), c.javaVersion(), c.springBootVersion(), c.projectLanguage(), c.architecture(),
+            c.selectedComponents().stream().sorted().map(s -> "\\"" + s + "\\"").reduce((a, b) -> a + ", " + b).orElse(""),
+            c.selectedModules().stream().sorted().map(s -> "\\"" + s + "\\"").reduce((a, b) -> a + ", " + b).orElse(""),
+            c.database(), c.docker(), c.securityProfile(),
             c.authentication(), c.passwordEncoder(), c.loginIdentifier(), c.publicRegistration(),
             c.bcryptStrength(), c.rateLimit(), c.rateLimitMaxRequests(), c.rateLimitWindow(),
             c.rateLimitBanDuration(), c.rateLimitFailOpen(), c.usesRedis(),
