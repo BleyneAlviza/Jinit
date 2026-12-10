@@ -48,7 +48,7 @@ jobs:
         with:
           upload: never
           output: codeql-results
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && hashFiles('codeql-results/**/*.sarif') != ''
         with:
           name: codeql-sarif
@@ -70,7 +70,7 @@ jobs:
           output: trivy-results.sarif
           severity: HIGH,CRITICAL
           exit-code: '1'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && hashFiles('trivy-results.sarif') != ''
         with:
           name: trivy-sarif
@@ -84,7 +84,7 @@ jobs:
           format: cyclonedx
           output: sbom.cdx.json
           exit-code: '0'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && hashFiles('sbom.cdx.json') != ''
         with:
           name: cyclonedx-sbom
