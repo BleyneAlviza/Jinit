@@ -1,6 +1,6 @@
 # jinit — Inicializador seguro de projectos Spring Boot
 
-**Versão 0.7.0-SNAPSHOT** — CLI Java que consulta o Spring Initializr e gera projectos Spring Boot com arquitectura, segurança, base de dados e Docker configuráveis.
+**Versão 1.0.0-SNAPSHOT** — CLI Java que consulta o Spring Initializr e gera projectos Spring Boot com arquitectura, segurança, base de dados e Docker configuráveis.
 
 Princípio: **Seguro por omissão. Configurável por desenho. Fácil de entender.**
 
@@ -19,9 +19,11 @@ Princípio: **Seguro por omissão. Configurável por desenho. Fácil de entender
 | Docker | Compose, Dockerfile com Java alinhado, `.dockerignore`, `.env.example` e perfil Docker |
 | Autenticação | Registo, login, JWT, refresh-token rotativo, logout e RBAC básico |
 | Diagnóstico e arranque | `doctor`, `doctor --fix`, `verify`, `start` e `self-test` |
-| Instalação | App-image Linux/Windows com runtime incluído, instalação por utilizador no PATH e pacote de código-fonte |
+| Personalização modular | Componentes e módulos funcionais com resolução de dependências e pré-requisitos |
+| Supply Chain Security | Gitleaks, CodeQL, Trivy, SBOM CycloneDX e Dependabot opcionais nos projectos gerados |
+| Instalação e actualização | App-image Linux/Windows com runtime, instalação no PATH e actualizador por GitHub Release |
 
-MFA TOTP e WebAuthn geram contratos iniciais, não uma implementação completa do protocolo. Recuperação de password, verificação de email e OAuth2/OIDC não estão incluídos. `jinit update` actualiza a instalação a partir da última GitHub Release.
+MFA TOTP e WebAuthn geram contratos iniciais, não uma implementação completa do protocolo. Account Recovery gera tokens fortes, hash e consumo único, mas não inclui a entrega por email/SMS nem a alteração final da password. OAuth2/OIDC e verificação de email não estão incluídos. `jinit update` actualiza a instalação a partir da última GitHub Release.
 
 ## Requisitos
 
@@ -94,7 +96,7 @@ jinit --lang pt create --non-interactive --name api \
 
 A arquitectura (Layered, Hexagonal, Clean ou Modular) define a organização geral. Separadamente, escolhes as peças que queres gerar: `controller`, `service`, `repository`, `entity`, `dto`, `mapper`, `exception` e `configuration`.
 
-Também podes escolher módulos funcionais: `payments`, `webhooks`, `idempotency`, `notifications`, `audit`, `secure-uploads`, `mfa-totp`, `webauthn`, `ssrf-protection`, `password-breach-check`, `field-encryption` e `observability`. O JInit acrescenta dependências e pré-requisitos conhecidos, valida as escolhas e regista-as em `jinit-manifest.json`. Por exemplo, `payments` activa automaticamente `webhooks` e `idempotency`, exige uma base de dados e acrescenta JPA.
+Também podes escolher módulos funcionais: `payments`, `webhooks`, `idempotency`, `notifications`, `audit`, `secure-uploads`, `mfa-totp`, `webauthn`, `ssrf-protection`, `password-breach-check`, `field-encryption`, `observability`, `account-recovery`, `resource-ownership` e `supply-chain-security`. O JInit acrescenta dependências e pré-requisitos conhecidos, valida as escolhas e regista-as em `jinit-manifest.json`. Por exemplo, `payments` activa automaticamente `webhooks` e `idempotency`, exige uma base de dados e acrescenta JPA.
 
 As escolhas podem ser passadas no modo não interactivo com `--components` e `--modules`, usando IDs separados por vírgulas. Os termos técnicos dos módulos e os atributos de segurança permanecem em inglês.
 
