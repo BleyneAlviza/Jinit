@@ -1,17 +1,38 @@
 # Changelog
 
-## 0.7.0-SNAPSHOT — portabilidade da CLI
+## 0.7.0-SNAPSHOT — portabilidade, base de dados e baseline de segurança
+
+### Windows e Linux
 
 - Adiciona scripts PowerShell para compilar, empacotar, instalar e remover o JInit no Windows.
-- Gera uma app-image Windows x64 com `jpackage` e runtime incluído; valida a extracção e execução de `jinit.exe --version`.
-- A instalação Windows é por utilizador e adiciona o comando `jinit` ao PATH do utilizador.
-- O instalador Linux passa a persistir `~/.local/bin` no perfil Bash/Zsh, em vez de apenas imprimir uma instrução temporária.
-- A CI inclui validação em Windows, além da matriz Linux.
-- MySQL passa a ser uma opção de base de dados com dependência Initializr, driver Maven, propriedades JDBC e serviço Compose.
-- Docker ligado gera `application.yml`; Docker desligado gera `application.properties`, com os mesmos parâmetros de datasource, Redis e segurança.
-- JWT passa a ser a opção de autenticação predefinida; `--authentication none` continua disponível como exclusão explícita.
-- `jinit start` usa PowerShell + `mvnw.cmd` no Windows e carrega `.env` apenas para o processo filho.
+- Gera uma app-image Windows x64 com jpackage, jinit.exe e runtime Java incluído; valida a extracção e execução do launcher.
+- A instalação Windows é por utilizador, cria o comando jinit.cmd e acrescenta a pasta bin ao PATH do utilizador.
+- O instalador Linux instala a app-image com runtime incluído em ~/.local/lib/jinit/app e o launcher em ~/.local/bin/jinit; não exige Java separado no PATH depois da instalação.
+- O instalador Linux persiste ~/.local/bin no perfil Bash/Zsh e o desinstalador remove o launcher e a app-image.
+- A CI cobre Linux e Windows em JDK 21 e JDK 25, incluindo build, self-test, empacotamento e instalação do comando global.
 
+### Geração de projectos
+
+- MySQL passa a ser uma opção de base de dados com dependência Spring Initializr, driver Maven, configuração JDBC e serviço Compose.
+- Docker activo gera application.yml; Docker desactivado gera application.properties. PostgreSQL, MySQL, H2 e Redis são seleccionados conforme as opções do projecto.
+- Corrige a geração de application-docker.yml para evitar uma chave spring duplicada na combinação MySQL + Redis.
+- JInit mantém as quatro arquitecturas Layered, Hexagonal, Clean e Modular e as opções de autenticação JWT/none.
+- JWT é a opção de autenticação predefinida; o registo público continua desactivado por omissão e o bootstrap administrativo é explícito.
+
+### Segurança e testes
+
+- Corrige o parser PowerShell do self-test, passando o caminho via EncodedCommand e preservando espaços/acentos.
+- Os ZIPs de projecto gerados no Windows excluem .env, .env.local e .env.production, preservando .env.example.
+- Acrescenta testes para MySQL sem Docker, MySQL + Redis com Docker e exclusão de segredos no arquivo PowerShell.
+- Actualiza OWASP-COVERAGE.md e SECURITY-SCOPE.md para descreverem os controlos realmente gerados e os limites que permanecem.
+- A documentação de instalação, distribuição e requisitos é alinhada com os pacotes Linux e Windows.
+
+### Limitações conhecidas
+
+- O menu interactivo continua numerado; navegação por setas e checkboxes multi-selecção ainda não foram implementadas.
+- A validação Docker desta fase cobre geração, configuração e diagnóstico; ligação real a PostgreSQL/MySQL/Redis e arranque de contentores continuam a exigir uma matriz de integração separada.
+- MFA, recuperação de password, verificação de email, OAuth2/OIDC de login, quotas por conta, análise CVE/SBOM, SAST/DAST e pentest independente não fazem parte desta baseline.
+- A baseline de segurança reduz omissões, mas não constitui certificação nem garantia de ausência de vulnerabilidades.
 
 
 ## 0.6.0-SNAPSHOT — fronteiras de arquitectura e validação Docker
