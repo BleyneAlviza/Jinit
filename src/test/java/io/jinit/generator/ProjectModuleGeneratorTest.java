@@ -60,7 +60,7 @@ class ProjectModuleGeneratorTest {
         String dependabot = Files.readString(temp.resolve(".github/dependabot.yml"));
         assertTrue(workflow.contains("gitleaks/gitleaks-action@v3"));
         assertTrue(workflow.contains("github/codeql-action/init@v4"));
-        assertTrue(workflow.contains("aquasecurity/trivy-action@0.36.0"));
+        assertTrue(workflow.contains("aquasecurity/trivy-action@v0.36.0"));
         assertTrue(workflow.contains("cyclonedx"));
         assertTrue(dependabot.contains("package-ecosystem: maven"));
         assertTrue(Files.exists(temp.resolve("SECURITY.md")));
