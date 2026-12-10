@@ -51,10 +51,11 @@ public final class Messages {
     /** Chaves obrigatórias partilhadas por todos os idiomas (usadas nos testes de localização). */
     public static List<String> requiredKeys() {
         return List.of("app.title", "prompt.language", "prompt.name", "prompt.package", "prompt.java",
-                "prompt.architecture", "prompt.database", "prompt.profile", "prompt.docker", "prompt.output",
-                "menu.choose", "menu.invalid", "menu.profile.dev.desc", "menu.profile.std.desc",
+                "prompt.architecture", "prompt.database", "prompt.profile", "prompt.docker", "prompt.output", "prompt.packages",
+                "menu.choose", "menu.invalid", "menu.multiselect.packageDescription", "menu.profile.dev.desc", "menu.profile.std.desc",
                 "menu.profile.strict.desc", "menu.profile.custom.desc", "menu.arch.layered.desc",
-                "menu.db.postgres.desc", "menu.db.h2.desc", "menu.db.none.desc", "menu.docker.desc",
+                "menu.db.postgres.desc", "menu.db.mysql.title", "menu.db.mysql.desc", "menu.db.h2.desc", "menu.db.none.desc", "menu.docker.desc",
+                "prompt.mysql.external", "error.mysqlNeedsDockerOrExternal", "next.mysqlExternal",
                 "error.unknownCommand", "error.invalidPackage", "doctor.ok", "doctor.problems",
                 "progress.metadata", "step.1", "created", "help.text");
     }

@@ -70,6 +70,30 @@ final class SecurityStructureTemplates {
                 }
 
                 @Test
+                void cleanAndHexagonalKeepCoreIndependentFromInfrastructure() throws IOException {
+                    if (!ARCHITECTURE.equals("hexagonal") && !ARCHITECTURE.equals("clean")) return;
+                    Path domain = MAIN.resolve("%s").resolve("domain");
+                    if (Files.exists(domain)) {
+                        try (var paths = Files.walk(domain)) {
+                            for (Path path : paths.filter(Files::isRegularFile).toList()) {
+                                String source = Files.readString(path);
+                                assertFalse(source.contains("jakarta.persistence"), path + " domain must not depend on JPA");
+                                assertFalse(source.contains("org.springframework"), path + " domain must not depend on Spring");
+                            }
+                        }
+                    }
+                    Path application = MAIN.resolve("%s").resolve("application");
+                    if (Files.exists(application)) {
+                        try (var paths = Files.walk(application)) {
+                            for (Path path : paths.filter(Files::isRegularFile).toList()) {
+                                String source = Files.readString(path);
+                                assertFalse(source.contains(".infrastructure."), path + " application must not depend on infrastructure");
+                            }
+                        }
+                    }
+                }
+
+                @Test
                 void localSecretsMustBeGitIgnored() throws IOException {
                     String ignore = Files.readString(Path.of(".gitignore"));
                     assertTrue(ignore.lines().anyMatch(line -> line.trim().equals(".env")), ".env must remain git-ignored");
@@ -79,7 +103,7 @@ final class SecurityStructureTemplates {
                     return switch (architecture) {
                         case "hexagonal" -> "HealthService.java";
                         case "clean" -> "HealthUseCase.java";
-                        case "modular" -> "AuthenticationFacade.java";
+                        case "modular" -> "SharedKernel.java";
                         default -> "SystemService.java";
                     };
                 }
@@ -93,5 +117,5 @@ final class SecurityStructureTemplates {
                     }
                 }
             }
-            """.formatted(p, redis, architectureLiteral, filterClass, filterClass); }
+            """.formatted(p, redis, architectureLiteral, filterClass, filterClass, p.replace('.', '/'), p.replace('.', '/')); }
 }

@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Build and test (Java ${{ matrix.java }})
+  linux:
+    name: Linux build and package (Java ${{ matrix.java }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -25,19 +25,121 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
       - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
-
       - name: Run Maven test suite
         run: mvn --batch-mode --no-transfer-progress clean verify
-
-      - name: Compile Java 21-compatible standalone CLI and run offline self-test
+      - name: Validate Bash installer and updater syntax
+        run: bash -n scripts/install.sh scripts/uninstall.sh scripts/update.sh scripts/install-remote.sh
+      - name: Test Linux updater against a loopback fake release API
+        run: bash scripts/test-update.sh
+      - name: Compile standalone CLI and run offline self-test
         run: bash scripts/build.sh
-
+      - name: Generate and compile a project with every optional module
+        if: matrix.java == '21'
+        shell: bash
+        run: |
+          PROJECT_DIR="$RUNNER_TEMP/jinit-generated-all-modules"
+          java -jar dist/jinit.jar --lang en create --non-interactive \
+            --name jinit-modules-check \
+            --package ao.ci.modules \
+            --java 21 \
+            --architecture modular \
+            --db h2 \
+            --docker false \
+            --security-profile development \
+            --authentication jwt \
+            --project-language pt \
+            --components controller,service,repository,entity,dto,mapper,exception,configuration \
+            --modules payments,account-recovery,resource-ownership,supply-chain-security,notifications,audit,secure-uploads,mfa-totp,webauthn,ssrf-protection,password-breach-check,field-encryption,observability \
+            --packages lombok \
+            --output "$PROJECT_DIR"
+          cd "$PROJECT_DIR/jinit-modules-check"
+          umask 077
+          bash ./scripts/bootstrap-env.sh
+          set -a
+          . ./.env
+          set +a
+          bash ./mvnw --batch-mode --no-transfer-progress clean verify
       - name: Package Linux distribution and verify bundled runtime
         run: bash scripts/package.sh
+      - name: Install CLI and verify global command
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/jinit-home"
+          bash scripts/install.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          jinit --version
+          bash scripts/uninstall.sh
+          hash -r
+          if [[ -e "$HOME/.local/bin/jinit" ]]; then
+            echo "JInit launcher file still exists after uninstall" >&2
+            exit 1
+          fi
+          if command -v jinit >/dev/null 2>&1; then
+            echo "jinit command still exists after uninstall" >&2
+            exit 1
+          fi
+          if [[ -e "$HOME/.local/lib/jinit" ]]; then
+            echo "JInit app-image directory still exists after uninstall" >&2
+            exit 1
+          fi
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: jinit-linux-java-${{ matrix.java }}
+          path: |
+            dist/jinit-*-linux.tar.gz
+            dist/jinit-*-source.zip
+          if-no-files-found: error
+
+  windows:
+    name: Windows build and package (Java ${{ matrix.java }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ["21", "25"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up JDK ${{ matrix.java }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Run Maven test suite
+        run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Validate PowerShell installer and updater syntax
+        shell: pwsh
+        run: |
+          $parseFiles = @("scripts/install.ps1", "scripts/uninstall.ps1", "scripts/package-windows.ps1", "scripts/update.ps1", "scripts/install-remote.ps1")
+          foreach ($file in $parseFiles) {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { throw "$file has PowerShell syntax errors: $($errors -join '; ')" }
+          }
+      - name: Build standalone CLI and run offline self-test
+        shell: pwsh
+        run: ./scripts/build.ps1
+      - name: Package and smoke-test Windows app image
+        shell: pwsh
+        run: ./scripts/package-windows.ps1
+      - name: Install, verify PATH command, and uninstall
+        shell: pwsh
+        run: |
+          ./scripts/install.ps1 -NoBuild
+          jinit --version
+          ./scripts/uninstall.ps1
+          if (Get-Command jinit -ErrorAction SilentlyContinue) { throw "jinit command still exists after uninstall" }
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: jinit-windows-x64-java-${{ matrix.java }}
+          path: dist/jinit-*-windows-x64.zip
+          if-no-files-found: error

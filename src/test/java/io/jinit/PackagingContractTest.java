@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assumptions;
 
 /** Guards the delivery contract that cannot be asserted by a normal unit test. */
 class PackagingContractTest {
@@ -28,6 +30,8 @@ class PackagingContractTest {
 
     @Test
     void sourceScriptsAreExecutableInTheWorkingTree() {
+        Assumptions.assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"),
+                "POSIX executable bits are not available on this platform");
         for (String relative : new String[]{"bin/jinit", "scripts/build.sh", "scripts/test.sh", "scripts/package.sh",
                 "scripts/install.sh", "scripts/uninstall.sh", "jinit"}) {
             Path path = Path.of(relative);

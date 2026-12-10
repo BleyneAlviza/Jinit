@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.ZipFile;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -94,6 +95,7 @@ class GeneratedScriptsTest {
 
     @Test
     void keyRotationReplacesTheSecretWithoutCorruptingEnv() throws Exception {
+        Assumptions.assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
         Assumptions.assumeTrue(commandAvailable("openssl"), "openssl is required by the generated project");
         ProjectConfig projectConfig = config();
         Path root = temp.resolve("rotation");
@@ -116,6 +118,7 @@ class GeneratedScriptsTest {
 
     @Test
     void projectArchiveNeverContainsLocalSecretsOrBuildOutput() throws Exception {
+        Assumptions.assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
         Assumptions.assumeTrue(commandAvailable("zip") && commandAvailable("unzip"));
         ProjectConfig projectConfig = config();
         Path parent = temp.resolve("archives");
@@ -140,11 +143,45 @@ class GeneratedScriptsTest {
     }
 
     @Test
+    void windowsProjectArchiveExcludesDotEnvSecretVariants() throws Exception {
+        Assumptions.assumeTrue(System.getProperty("os.name", "").toLowerCase().contains("win"),
+                "PowerShell archive test runs on Windows CI");
+        ProjectConfig projectConfig = config();
+        Path parent = temp.resolve("windows-archives");
+        Path root = parent.resolve("demo");
+        Files.createDirectories(root.resolve("scripts"));
+        Files.writeString(root.resolve(".env"), "JWT_CURRENT_SECRET=do-not-ship\\n");
+        Files.writeString(root.resolve(".env.local"), "API_KEY=local-secret\\n");
+        Files.writeString(root.resolve(".env.production"), "DATABASE_PASSWORD=production-secret\\n");
+        Files.writeString(root.resolve(".env.example"), "JWT_CURRENT_SECRET=\\n");
+        Files.writeString(root.resolve("README.md"), "# demo\\n");
+        Files.writeString(root.resolve("scripts/package-project.ps1"), JInit.packageProjectPs1(projectConfig));
+
+        Process process = new ProcessBuilder("pwsh", "-NoLogo", "-NoProfile", "-File",
+                "scripts/package-project.ps1").directory(root.toFile()).redirectErrorStream(true).start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, process.waitFor(), output);
+
+        Path archive = parent.resolve("demo-source.zip");
+        assertTrue(Files.isRegularFile(archive), output);
+        try (ZipFile zip = new ZipFile(archive.toFile())) {
+            Set<String> entries = zip.stream().map(entry -> entry.getName()).collect(Collectors.toSet());
+            assertTrue(entries.stream().anyMatch(entry -> entry.endsWith(".env.example")), entries.toString());
+            assertFalse(entries.stream().anyMatch(entry -> entry.endsWith("/.env") || entry.equals(".env")
+                    || entry.endsWith("/.env.local") || entry.equals(".env.local")
+                    || entry.endsWith("/.env.production") || entry.equals(".env.production")), entries.toString());
+            assertTrue(entries.stream().anyMatch(entry -> entry.endsWith("README.md")), entries.toString());
+        }
+    }
+
+    @Test
     void generatedReadmeDoesNotAskForRedundantChmod() {
         ProjectConfig projectConfig = config();
         String readme = JInit.generatedReadme(projectConfig);
         assertFalse(readme.contains("chmod +x"), readme);
-        assertTrue(readme.contains("already executable"), readme);
+        assertTrue(readme.contains("executable on Unix"), readme);
+        assertTrue(readme.contains("bootstrap-env.ps1"), readme);
+        assertTrue(readme.contains("jinit start ."), readme);
         assertTrue(readme.contains("bootstrap-env.sh"), readme);
     }
 

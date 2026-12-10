@@ -111,7 +111,16 @@ public final class JavaToolchainManager {
             if (inheritIo) builder.inheritIO();
             Process process = builder.start();
             if (!process.waitFor(90, java.util.concurrent.TimeUnit.SECONDS)) {
-                process.destroyForcibly();
+                process.destroy();
+                try {
+                    if (!process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                        process.destroyForcibly();
+                        process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+                    }
+                } catch (InterruptedException ex) {
+                    process.destroyForcibly();
+                    throw ex;
+                }
                 return 124;
             }
             return process.exitValue();
@@ -132,13 +141,14 @@ public final class JavaToolchainManager {
 
     private static String run(List<String> command) {
         try {
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            byte[] bytes = process.getInputStream().readAllBytes();
-            if (!process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
-                process.destroyForcibly();
+            ProcessRunner.Result result = ProcessRunner.run(command,
+                    java.time.Duration.ofSeconds(5), 256 * 1024);
+            if (result.status() == ProcessRunner.Status.TIMEOUT
+                    || result.status() == ProcessRunner.Status.INTERRUPTED
+                    || result.status() == ProcessRunner.Status.EXECUTION_FAILURE) {
                 return "";
             }
-            return new String(bytes, StandardCharsets.UTF_8).strip();
+            return (result.stdout() + result.stderr()).strip();
         } catch (Exception ex) { return ""; }
     }
 

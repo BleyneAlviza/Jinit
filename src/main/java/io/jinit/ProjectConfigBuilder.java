@@ -1,6 +1,7 @@
 package io.jinit;
 
 import io.jinit.cli.Console;
+import io.jinit.cli.CheckboxMenu;
 import io.jinit.cli.Menu;
 import io.jinit.domain.ArchitectureOption;
 import io.jinit.domain.AuthenticationOption;
@@ -8,6 +9,7 @@ import io.jinit.domain.DatabaseOption;
 import io.jinit.domain.LoginIdentifierOption;
 import io.jinit.domain.PasswordEncoderOption;
 import io.jinit.domain.ProjectConfig;
+import io.jinit.domain.ProjectModuleCatalog;
 import io.jinit.domain.SecurityProfile;
 import io.jinit.infrastructure.initializr.InitializrClient;
 import io.jinit.infrastructure.initializr.InitializrMetadataService;
@@ -35,7 +37,7 @@ final class ProjectConfigBuilder {
             "--name", "--package", "--java", "--spring-boot", "--project-language", "--architecture", "--db", "--rate-limit",
             "--output", "--security-profile", "--rate-limit-max", "--rate-limit-window",
             "--rate-limit-ban-duration", "--rate-limit-fail-mode", "--bcrypt-strength", "--docker", "--authentication", "--password-encoder", "--login-identifier",
-            "--public-registration", "--access-token-ttl", "--refresh-token-ttl");
+            "--public-registration", "--access-token-ttl", "--refresh-token-ttl", "--modules", "--components", "--packages");
 
     record ProfileDefaults(long maxRequests, Duration window, Duration banDuration) {}
 
@@ -44,7 +46,7 @@ final class ProjectConfigBuilder {
     }
 
     ProjectConfig interactiveConfig(Map<String, String> options, InitializrClient.Metadata metadata,
-                                                   String recommendedBoot) throws IOException {
+                                                   String recommendedBoot) throws IOException, InterruptedException {
         Scanner scanner = new Scanner(System.in);
         Menu menu = new Menu(Console.system(), msg);
         System.out.println("\n " + msg.get("app.title"));
@@ -141,7 +143,7 @@ final class ProjectConfigBuilder {
         }
         AuthenticationOption authentication = options.containsKey("--authentication")
                 ? AuthenticationOption.fromId(InputNormalizer.normalizeOption(options.get("--authentication")))
-                : menu.select(msg.get("prompt.authentication"), authentications, 1);
+                : menu.select(msg.get("prompt.authentication"), authentications, 2);
 
         String passwordEncoder = "bcrypt";
         String loginIdentifier = "email";
@@ -223,10 +225,52 @@ final class ProjectConfigBuilder {
                 throw new IllegalStateException(msg.get("error.redisNeedsDockerOrExternal"));
             }
         }
-        if (!docker && database.id().equals("postgres")) {
-            if (!menu.yesNo(msg.get("prompt.postgres.external"), false)) {
-                throw new IllegalStateException(msg.get("error.postgresNeedsDockerOrExternal"));
+        if (!docker && List.of("postgres", "mysql").contains(database.id())) {
+            boolean mysql = database.id().equals("mysql");
+            String promptKey = mysql ? "prompt.mysql.external" : "prompt.postgres.external";
+            String errorKey = mysql ? "error.mysqlNeedsDockerOrExternal" : "error.postgresNeedsDockerOrExternal";
+            if (!menu.yesNo(msg.get(promptKey), false)) {
+                throw new IllegalStateException(msg.get(errorKey));
             }
+        }
+
+        Set<String> selectedModules;
+        if (options.containsKey("--modules")) {
+            selectedModules = ProjectModuleCatalog.expand(ProjectModuleCatalog.parse(options.get("--modules")));
+        } else {
+            selectedModules = ProjectModuleCatalog.expand(new CheckboxMenu(Console.system(), msg).select(
+                    msg.get("prompt.modules"), ProjectModuleCatalog.moduleChoices(msg), Set.of()));
+        }
+        Set<String> selectedComponents;
+        if (options.containsKey("--components")) {
+            selectedComponents = ProjectModuleCatalog.parseComponents(options.get("--components"));
+        } else {
+            selectedComponents = ProjectModuleCatalog.expandComponents(new CheckboxMenu(Console.system(), msg).select(
+                    msg.get("prompt.components"), ProjectModuleCatalog.componentChoices(msg),
+                    Set.of("controller", "service", "repository", "dto", "entity")));
+        }
+        Set<String> selectedPackages;
+        if (options.containsKey("--packages")) {
+            selectedPackages = ProjectModuleCatalog.parsePackages(options.get("--packages"));
+        } else {
+            // The metadata/client catalogue already belongs to the default Boot version.
+            // Other Boot versions need their own catalogue before showing package choices.
+            Set<String> versionDependencies;
+            if (bootVersion.equals(metadata.defaultBootVersion())) {
+                versionDependencies = metadata.dependencyIds();
+            } else {
+                try {
+                    versionDependencies = new InitializrClient().dependencies(metadata, bootVersion);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw interrupted;
+                }
+            }
+            List<ProjectModuleCatalog.Choice> packageChoices =
+                    ProjectModuleCatalog.packageChoices(versionDependencies);
+            selectedPackages = packageChoices.isEmpty() ? Set.of()
+                    : new CheckboxMenu(Console.system(), msg).select(
+                            msg.get("prompt.packages"), packageChoices, Set.of());
         }
 
         String output = ask(scanner, options, "--output", msg.get("prompt.output"), ".");
@@ -245,7 +289,7 @@ final class ProjectConfigBuilder {
         return new ProjectConfig(name, packageName, javaVersion, architecture.id(), database.id(), profile.id(),
                 rateLimit, maxRequests, window, banDuration, failOpen, bcryptStrength, Path.of(output), docker,
                 authentication.id(), passwordEncoder, loginIdentifier, publicRegistration,
-                accessTokenTtl, refreshTokenTtl, true, bootVersion, projectLanguage);
+                accessTokenTtl, refreshTokenTtl, true, bootVersion, projectLanguage, selectedModules, selectedComponents, selectedPackages);
     }
 
     private ArchitectureOption architectureFromOption(String value) {
@@ -288,14 +332,17 @@ final class ProjectConfigBuilder {
                 parsePositiveInt(options.getOrDefault("--bcrypt-strength", "12"), "--bcrypt-strength"),
                 Path.of(InputNormalizer.orDefault(options.get("--output"), ".")),
                 parseBoolean(options.getOrDefault("--docker", "true"), "--docker"),
-                InputNormalizer.normalizeOption(options.getOrDefault("--authentication", "none")),
+                InputNormalizer.normalizeOption(options.getOrDefault("--authentication", "jwt")),
                 InputNormalizer.normalizeOption(options.getOrDefault("--password-encoder", "bcrypt")),
                 InputNormalizer.normalizeOption(options.getOrDefault("--login-identifier", "email")),
                 parseBoolean(options.getOrDefault("--public-registration", "false"), "--public-registration"),
                 parseDuration(options.getOrDefault("--access-token-ttl", "15m"), "--access-token-ttl"),
                 parseDuration(options.getOrDefault("--refresh-token-ttl", "7d"), "--refresh-token-ttl"),
                 true, options.getOrDefault("--spring-boot", defaultBootVersion),
-                options.getOrDefault("--project-language", msg.language().code()));
+                options.getOrDefault("--project-language", msg.language().code()),
+                ProjectModuleCatalog.expand(ProjectModuleCatalog.parse(options.getOrDefault("--modules", ""))),
+                ProjectModuleCatalog.parseComponents(options.getOrDefault("--components", "")),
+                ProjectModuleCatalog.parsePackages(options.getOrDefault("--packages", "")));
     }
 
     ProfileDefaults profileDefaults(String profile) {
@@ -394,11 +441,15 @@ final class ProjectConfigBuilder {
                 || !c.springBootVersion().matches("\\d+\\.\\d+\\.\\d+(?:[-.][A-Za-z0-9]+)*")) {
             throw new IllegalArgumentException(msg.get("error.invalidBootFormat", String.valueOf(c.springBootVersion())));
         }
+        int requestedJava;
         try {
-            int requestedJava = Integer.parseInt(c.javaVersion());
+            requestedJava = Integer.parseInt(c.javaVersion());
             if (requestedJava < 17 || requestedJava > 99) throw new NumberFormatException();
         } catch (NumberFormatException ex) {
             throw new IllegalArgumentException(msg.get("error.invalidJava"));
+        }
+        if (c.docker() && requestedJava >= 27) {
+            throw new IllegalArgumentException(msg.get("error.dockerJavaUnsupported", c.javaVersion()));
         }
         if (!ArchitectureOption.available().stream().anyMatch(option -> option.id().equals(c.architecture()))) {
             throw new IllegalArgumentException(msg.get("error.invalidArchitecture", c.architecture()));
@@ -440,6 +491,23 @@ final class ProjectConfigBuilder {
         if (c.bcryptStrength() < 10 || c.bcryptStrength() > 14) {
             throw new IllegalArgumentException(msg.get("error.invalidBcrypt"));
         }
+        ProjectModuleCatalog.validate(c.selectedModules(), c.selectedComponents());
+        ProjectModuleCatalog.validatePackages(c.selectedPackages());
+        if (c.selectedModules().contains("mfa-totp") && !c.authenticationEnabled()) {
+            throw new IllegalArgumentException(msg.get("error.moduleRequiresAuthentication"));
+        }
+        if (c.selectedModules().contains("payments") && !c.authenticationEnabled()) {
+            throw new IllegalArgumentException(msg.get("error.moduleRequiresAuthentication"));
+        }
+        if (c.selectedModules().contains("account-recovery") && !c.authenticationEnabled()) {
+            throw new IllegalArgumentException(msg.get("error.moduleRequiresAuthentication"));
+        }
+        if (c.selectedModules().contains("webauthn") && !c.authenticationEnabled()) {
+            throw new IllegalArgumentException(msg.get("error.moduleRequiresAuthentication"));
+        }
+        if (ProjectModuleCatalog.requiresDatabase(c.selectedModules()) && c.database().equals("none")) {
+            throw new IllegalArgumentException(msg.get("error.moduleRequiresDatabase"));
+        }
         if (c.output().toString().isBlank()) throw new IllegalArgumentException(msg.get("error.invalidOutput"));
     }
 
@@ -452,12 +520,30 @@ final class ProjectConfigBuilder {
     List<String> dependenciesFor(ProjectConfig c) {
         List<String> dependencies = new ArrayList<>(List.of("web", "validation", "security", "actuator", "oauth2-resource-server"));
         if (c.usesRedis()) dependencies.add("data-redis");
-        if (c.database().equals("postgres")) {
-            dependencies.add("data-jpa");
-            dependencies.add("postgresql");
+        switch (c.database()) {
+            case "postgres" -> {
+                dependencies.add("data-jpa");
+                dependencies.add("postgresql");
+            }
+            case "mysql" -> {
+                dependencies.add("data-jpa");
+                dependencies.add("mysql");
+            }
+            case "h2" -> {
+                dependencies.add("data-jpa");
+                dependencies.add("h2");
+            }
+            default -> { }
         }
-        if (!c.database().equals("none")) dependencies.add("h2");
-        if (c.authenticationEnabled()) dependencies.add("data-jpa");
+        // H2 remains available as the isolated test database for persistent production databases.
+        if (List.of("postgres", "mysql").contains(c.database())) dependencies.add("h2");
+        if (c.authenticationEnabled() && !dependencies.contains("data-jpa")) dependencies.add("data-jpa");
+        for (String dependency : ProjectModuleCatalog.dependencies(c.selectedModules())) {
+            if (!dependencies.contains(dependency)) dependencies.add(dependency);
+        }
+        for (String dependency : c.selectedPackages()) {
+            if (!dependencies.contains(dependency)) dependencies.add(dependency);
+        }
         return dependencies;
     }
 
@@ -469,7 +555,7 @@ final class ProjectConfigBuilder {
         params.put("packaging", "jar");
         params.put("javaVersion", c.javaVersion());
         params.put("bootVersion", c.springBootVersion());
-        params.put("configurationFileFormat", "yaml");
+        params.put("configurationFileFormat", c.docker() ? "yaml" : "properties");
         params.put("version", "0.0.1-SNAPSHOT");
         params.put("groupId", groupIdFromPackage(c.packageName()));
         params.put("artifactId", slug(c.name()));

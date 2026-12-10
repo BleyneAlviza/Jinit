@@ -11,13 +11,17 @@ import java.nio.charset.StandardCharsets;
 public final class Console {
     private final BufferedReader input;
     private final PrintStream output;
+    private final boolean systemStreams;
 
     public Console(InputStream input, PrintStream output) {
         this.input = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         this.output = output;
+        this.systemStreams = input == System.in && output == System.out;
     }
 
     public static Console system() { return new Console(System.in, System.out); }
+
+    public boolean isInteractiveTerminal() { return systemStreams && System.console() != null; }
 
     public void print(String text) { output.print(text); }
 

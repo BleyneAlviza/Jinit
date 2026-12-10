@@ -2,8 +2,16 @@ name: release
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build and validate (e.g. 1.0.0-rc.1). Manual runs never publish.'
+        required: true
+        type: string
   push:
     tags: ['v*']
+
+permissions:
+  contents: read
 
 jobs:
   package:
@@ -12,33 +20,112 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            artifact: linux
           - os: windows-latest
-            artifact: windows
-          - os: macos-latest
-            artifact: macos
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - name: Resolve and validate the release version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          # Version selection is explicit and validated. A branch name from a
+          # manual run must never be interpreted as a Maven version.
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$INPUT_VERSION"
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid version '$version'. Expected MAJOR.MINOR.PATCH with optional -suffix." >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          sed -i "s/1.0.0-SNAPSHOT/$version/g" pom.xml src/main/java/io/jinit/Brand.java
+          if grep -R "1.0.0-SNAPSHOT" pom.xml src/main/java/io/jinit/Brand.java; then
+            echo "Snapshot version remained in release sources" >&2
+            exit 1
+          fi
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
-      - name: Build and test
-        run: bash scripts/test.sh
-      - name: Package (Linux)
+          cache: maven
+      - name: Run Maven test suite
+        run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Build, package and smoke-test Linux app image
         if: matrix.os == 'ubuntu-latest'
-        run: bash scripts/package.sh
-      - name: Package (Windows - placeholder, requires native runner validation)
+        shell: bash
+        run: |
+          bash -n scripts/install.sh scripts/uninstall.sh scripts/update.sh scripts/install-remote.sh
+          bash scripts/build.sh
+          bash scripts/package.sh
+          export HOME="$RUNNER_TEMP/jinit-home"
+          bash scripts/install.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          jinit --version
+          bash scripts/uninstall.sh
+          hash -r
+          test ! -e "$HOME/.local/bin/jinit"
+          test ! -e "$HOME/.local/lib/jinit"
+          ! command -v jinit >/dev/null 2>&1
+      - name: Build and package Windows distribution
         if: matrix.os == 'windows-latest'
-        run: echo "Configure jpackage --type msi after validating this runner."
-      - name: Package (macOS - placeholder, requires native runner validation)
-        if: matrix.os == 'macos-latest'
-        run: echo "Configure jpackage --type pkg after validating this runner."
-      - uses: actions/upload-artifact@v4
+        shell: pwsh
+        run: |
+          $parseFiles = @("scripts/install.ps1", "scripts/uninstall.ps1", "scripts/package-windows.ps1", "scripts/update.ps1", "scripts/install-remote.ps1")
+          foreach ($file in $parseFiles) {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { throw "$file has PowerShell syntax errors: $($errors -join '; ')" }
+          }
+          ./scripts/build.ps1
+          ./scripts/package-windows.ps1
+          ./scripts/install.ps1 -NoBuild
+          jinit --version
+          ./scripts/uninstall.ps1
+          if (Get-Command jinit -ErrorAction SilentlyContinue) { throw 'jinit command still exists after uninstall' }
+      - name: Upload Linux artifacts
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
         with:
-          name: jinit-${{ matrix.artifact }}
+          name: jinit-linux
           path: |
-            dist/*.tar.gz
-            dist/*.deb
-            dist/*.zip
+            dist/jinit-*-linux.tar.gz
+            dist/jinit-*-source.zip
+          if-no-files-found: error
+      - name: Upload Windows artifacts
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jinit-windows-x64
+          path: dist/jinit-*-windows-x64.zip
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: jinit-*
+          path: release-assets
+          merge-multiple: true
+      - name: Create release checksums
+        working-directory: release-assets
+        run: sha256sum jinit-*.tar.gz jinit-*.zip > SHA256SUMS.txt
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ "$TAG" == *-* ]]; then
+            gh release create "$TAG" release-assets/* --verify-tag --title "JInit $TAG" --generate-notes --prerelease
+          else
+            gh release create "$TAG" release-assets/* --verify-tag --title "JInit $TAG" --generate-notes
+          fi

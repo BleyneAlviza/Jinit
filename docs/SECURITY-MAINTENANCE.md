@@ -1,33 +1,34 @@
 # Security Maintenance
 
-## Current automated capabilities
+## Automated controls in the JInit repository
 
-- `jinit verify` / `jinit doctor`: validates generated baseline files and consistency between the rate-limit selection, Spring configuration and Docker Compose.
-- Generated JUnit source tests: JWT key rotation and structural guardrails.
-- `scripts/rotate-jwt-keys.sh`: creates a new active JWT signing key and keeps the previous key during a planned rotation window.
-- `scripts/bootstrap-env.sh`: creates local environment secrets and sets `.env` permissions to `600`.
+- GitHub Actions CI runs Maven tests, CLI self-tests, app-image packaging and Linux/Windows install smoke tests.
+- .github/workflows/security.yml runs Gitleaks secret scanning, CodeQL SAST, and Trivy filesystem checks for vulnerabilities, misconfiguration, secrets and licenses.
+- The security workflow creates CodeQL/Trivy SARIF reports and a CycloneDX SBOM as downloadable workflow artifacts. It deliberately does not upload SARIF to GitHub Code Scanning, which may require Code Security to be enabled for private repositories.
+- .github/dependabot.yml checks Maven and GitHub Actions dependencies weekly.
+- The generated supply-chain-security module provides the same starter workflow and Dependabot configuration for projects that select it.
+- jinit verify / jinit doctor validate generated baseline files and consistency between rate-limit selection, Spring configuration and Docker Compose.
+- Generated JUnit tests cover JWT key rotation and structural guardrails.
+- scripts/rotate-jwt-keys.sh rotates JWT signing keys with an overlap period.
+- scripts/bootstrap-env.sh creates local environment secrets and applies .env mode 600.
 
-These features do not automatically monitor CVEs or prove runtime security.
+## Manual controls still required
 
-## Manual maintenance checklist
+1. Protect the default branch in GitHub settings: require pull requests, at least one review, status checks and restrict force pushes/deletion.
+2. Enable 2FA/passkeys for maintainers and apply least-privilege repository access.
+3. Review Dependabot PRs and scanner artefacts; a successful workflow does not mean zero risk.
+4. Run a human code review and penetration test before a production release and periodically thereafter.
+5. Configure TLS 1.2+ (prefer TLS 1.3), private database networking, backups, firewall/WAF, trusted reverse proxies and deployment secret management.
+6. Configure container runtime hardening, non-root execution, read-only filesystem where compatible, network segmentation and image patching.
+7. Add an incident-response contact, notification path, runbook and restoration exercise.
+8. Review authorization and resource ownership for every endpoint; generic IDOR protection cannot be inferred from the scaffold alone.
 
-1. Review Spring Boot and Spring Security release notes before upgrades.
-2. Keep Maven dependencies updated and inspect transitive dependency changes.
-3. Enable Dependabot or Renovate in the generated Git repository.
-4. Consider OWASP Dependency-Check and generate an SBOM in CI.
-5. Run tests and review security-sensitive diffs before merging.
-6. Rotate JWT keys using the documented overlap procedure; remove old keys after old tokens have expired, unless compromise requires immediate invalidation.
-7. Store production secrets in a secret manager rather than a committed file or shared `.env`.
-8. Monitor authentication failures, authorization denials, rate-limit events and operational errors after the identity lifecycle is implemented.
-9. Configure TLS, trusted reverse proxies, firewall rules, backups, retention and incident response for the deployment environment.
+## Scope and limitations
 
-## Not implemented in this release
+- SAST and dependency/secret scanning are analysis aids, not proof of security; review findings and false positives.
+- Scanner output is stored as workflow artifacts. Uploading SARIF to GitHub Code Scanning is optional and depends on Code Security availability for the repository.
+- MFA TOTP, WebAuthn, payment-provider integrations, account-recovery delivery, antivirus, KMS/Vault and webhook provider signatures require application/provider-specific implementation and integration tests.
+- resource-ownership generates a policy contract and test checklist; it does not automatically secure every route or tenant boundary.
+- Backups, TLS, WAF, branch protection, 2FA, code review and pentests require deployment or GitHub configuration outside the generated Java source.
 
-- Automated CVE scanning from the `jinit` CLI.
-- Automatic dependency upgrades.
-- SBOM generation/signing.
-- SAST/DAST orchestration.
-- Centralized security event export/retention management.
-- `jinit update` or scheduled maintenance commands.
-
-Do not interpret this guide as evidence that these controls are already wired into the project.
+Do not interpret the presence of a workflow or scaffold as certification or a guarantee that an application is secure.

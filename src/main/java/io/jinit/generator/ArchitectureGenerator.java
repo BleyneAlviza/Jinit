@@ -190,37 +190,13 @@ public final class ArchitectureGenerator {
 
     private static void modular(Path javaRoot, ProjectConfig config) throws IOException {
         String p = config.packageName();
-        for (String module : new String[]{"users", "authentication", "notifications", "payments"}) {
-            String className = Character.toUpperCase(module.charAt(0)) + module.substring(1) + "Module";
-            write(javaRoot.resolve("modules/" + module + "/" + className + ".java"), """
-                    package %s.modules.%s;
-
-                    import org.springframework.context.annotation.Configuration;
-
-                    /** Fronteira explícita do módulo %s. */
-                    @Configuration
-                    public class %s { }
-                    """.formatted(p, module, module, className));
-        }
         write(javaRoot.resolve("shared/SharedKernel.java"), """
                 package %s.shared;
 
-                /** Tipos e utilitários partilhados; os módulos não se acedem directamente. */
+                /** Tipos partilhados; os módulos funcionais são escolhidos separadamente no assistente.
+                 *  Arquitectura modular por packages num único módulo Maven; não é JPMS (sem module-info). */
                 public final class SharedKernel {
                     private SharedKernel() {}
-                }
-                """.formatted(p));
-        write(javaRoot.resolve("modules/authentication/AuthenticationFacade.java"), """
-                package %s.modules.authentication;
-
-                import org.springframework.stereotype.Service;
-
-                /** API pública do módulo de autenticação para os restantes módulos. */
-                @Service
-                public class AuthenticationFacade {
-                    public boolean isAuthenticated(String subject) {
-                        return subject != null && !subject.isBlank();
-                    }
                 }
                 """.formatted(p));
     }

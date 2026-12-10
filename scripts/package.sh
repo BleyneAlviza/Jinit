@@ -23,7 +23,7 @@ cp dist/jinit.jar build/package-input/
 jpackage --name jinit --app-version "$APP_VERSION" --input build/package-input --main-jar jinit.jar \
   --dest build/package --type app-image --java-options "-Dfile.encoding=UTF-8" \
   --vendor "JInit" --description "Secure Spring Boot project initializer"
-cp README.md README.en.md LICENSE build/package/jinit/
+cp README.md README.en.md LICENSE scripts/update.sh scripts/update.ps1 build/package/jinit/
 
 LINUX_ARCHIVE="dist/jinit-$VERSION-linux.tar.gz"
 SOURCE_ARCHIVE="dist/jinit-$VERSION-source.zip"

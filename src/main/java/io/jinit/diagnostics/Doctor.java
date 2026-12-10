@@ -223,18 +223,20 @@ public final class Doctor {
         String docker = manifestValue(manifest, "docker");
         String redis = manifestValue(manifest, "redis");
         List<String> problems = new ArrayList<>();
-        if ("postgres".equals(database) && !Files.isRegularFile(root.resolve("src/main/resources/application.yml"))) {
-            problems.add("application.yml");
-        }
+        String configFile = "true".equals(docker) ? "application.yml" : "application.properties";
+        Path managedConfig = root.resolve("src/main/resources").resolve(configFile);
+        if (!Files.isRegularFile(managedConfig)) problems.add(configFile);
         if ("true".equals(docker) && !Files.isRegularFile(root.resolve("compose.yaml"))) problems.add("compose.yaml");
         if (!"true".equals(docker) && Files.exists(root.resolve("compose.yaml"))) problems.add("compose.yaml inesperado");
         if ("true".equals(redis)) {
             try {
-                if (!Files.readString(root.resolve("src/main/resources/application.yml")).contains("    redis:")) {
-                    problems.add("Redis no application.yml");
-                }
+                String configText = Files.readString(managedConfig);
+                boolean redisPresent = "true".equals(docker)
+                        ? configText.contains("    redis:")
+                        : configText.contains("spring.data.redis.host=");
+                if (!redisPresent) problems.add("Redis ausente em " + configFile);
             } catch (IOException ex) {
-                problems.add("application.yml ilegível");
+                problems.add(configFile + " ilegível");
             }
         }
         if (problems.isEmpty()) return new Result(Status.PASS, "MANIFEST", "diag.manifestOk", "");
@@ -269,37 +271,67 @@ public final class Doctor {
             return new Result(Status.ERROR, "DOCKER", "diag.dockerDaemonDown",
                     version + (info.output().isBlank() ? "" : "; " + firstLine(info.output())));
         }
-        return new Result(Status.PASS, "DOCKER", "diag.dockerOk", version);
+        ProcessResult compose = runResult(List.of("docker", "compose", "version"));
+        if (compose.exitCode() != 0 || compose.timedOut() || compose.output().isBlank()) {
+            return new Result(Status.ERROR, "DOCKER", "diag.dockerComposeDown",
+                    firstLine(stripAnsi(compose.output())));
+        }
+        return new Result(Status.PASS, "DOCKER", "diag.dockerOk",
+                version + "; " + firstLine(stripAnsi(compose.output())));
     }
 
     private static Result redis(Path root, String manifest) {
+        return redis(root, manifest, key -> System.getenv(key));
+    }
+
+    /**
+     * Redis readiness check. The project is untrusted input: host/port may be
+     * read from its .env, but credentials are taken only from the process
+     * environment and are never sent merely because a project .env defines
+     * them. Passwords are never placed in argv, logs, results, or messages.
+     */
+    static Result redis(Path root, String manifest, java.util.function.Function<String, String> envLookup) {
         boolean required = "true".equals(manifestValue(manifest, "redis"));
         if (!required) return new Result(Status.INFO, "REDIS", "diag.redisNotRequired", "");
         Path env = root.resolve(".env");
         String host = setting(env, "REDIS_HOST", "127.0.0.1");
         int port = toInt(setting(env, "REDIS_PORT", "6379"), 6379);
-        String username = setting(env, "REDIS_USERNAME", "");
-        String password = setting(env, "REDIS_PASSWORD", "");
+        String username = envLookup.apply("REDIS_USERNAME");
+        String password = envLookup.apply("REDIS_PASSWORD");
+        username = username == null ? "" : username;
+        password = password == null ? "" : password;
+        boolean authenticated = !password.isBlank();
+        boolean projectDefinesPassword = !envValue(env, "REDIS_PASSWORD").isBlank();
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, port), 1_500);
             socket.setSoTimeout(1_500);
-            if (!password.isBlank()) {
+            if (authenticated) {
                 String[] auth = username.isBlank()
                         ? new String[] {"AUTH", password}
                         : new String[] {"AUTH", username, password};
                 sendRedisCommand(socket, auth);
                 String authResponse = readRedisLine(socket.getInputStream());
-                if (!authResponse.startsWith("+OK")) throw new IOException("Redis AUTH recusado.");
+                if (!authResponse.startsWith("+OK")) throw new RedisAuthException();
             }
             sendRedisCommand(socket, "PING");
             String response = readRedisLine(socket.getInputStream());
             if (!"+PONG".equals(response)) throw new IOException("Redis não respondeu PONG.");
+            if (!authenticated && projectDefinesPassword) {
+                return new Result(Status.WARNING, "REDIS", "diag.redisAuthSkipped", host + ":" + port);
+            }
             return new Result(Status.PASS, "REDIS", "diag.redisPong", host + ":" + port);
+        } catch (RedisAuthException ex) {
+            return new Result(Status.ERROR, "REDIS", "diag.redisAuthFailed", host + ":" + port);
         } catch (IOException ex) {
             boolean docker = "true".equals(manifestValue(manifest, "docker"));
             return new Result(Status.ERROR, "REDIS",
                     docker ? "diag.redisUnavailable" : "diag.redisUnavailableExternal", host + ":" + port);
         }
+    }
+
+    private static final class RedisAuthException extends IOException {
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
     }
 
     private static void sendRedisCommand(Socket socket, String... arguments) throws IOException {
@@ -333,8 +365,19 @@ public final class Doctor {
     private static String setting(Path envFile, String key, String fallback) {
         String value = envValue(envFile, key);
         if (!value.isBlank()) return value;
+        if (envDefines(envFile, key)) return "";
         value = System.getenv().getOrDefault(key, "");
         return value.isBlank() ? fallback : value;
+    }
+
+    private static boolean envDefines(Path envFile, String key) {
+        if (!Files.isRegularFile(envFile)) return false;
+        try {
+            for (String line : Files.readAllLines(envFile, StandardCharsets.UTF_8)) {
+                if (line.startsWith(key + "=")) return true;
+            }
+        } catch (IOException ignored) { }
+        return false;
     }
 
     /** TCP handshake only: this does not validate PostgreSQL credentials or database permissions. */
@@ -349,12 +392,28 @@ public final class Doctor {
     }
 
     private static Result database(Path root, String manifest) {
-        if (!"postgres".equals(manifestValue(manifest, "database"))) {
-            return new Result(Status.INFO, "DATABASE", "diag.databaseNotRequired", manifestValue(manifest, "database"));
+        String database = manifestValue(manifest, "database");
+        if (!List.of("postgres", "mysql").contains(database)) {
+            return new Result(Status.INFO, "DATABASE", "diag.databaseNotRequired", database);
         }
-        String host = envValue(root.resolve(".env"), "DATABASE_HOST");
-        if (host.isBlank()) host = System.getenv().getOrDefault("DATABASE_HOST", "127.0.0.1");
-        int port = toInt(envValue(root.resolve(".env"), "DATABASE_PORT"), 5432);
+        int defaultPort = database.equals("mysql") ? 3306 : 5432;
+        String jdbcUrl = setting(root.resolve(".env"), "DATABASE_URL",
+                System.getenv().getOrDefault("DATABASE_URL", ""));
+        String urlHost = "";
+        int urlPort = defaultPort;
+        if (!jdbcUrl.isBlank()) {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern
+                    .compile("^jdbc:(?:postgresql|mysql)://([^/:?]+)(?::(\\d+))?.*$")
+                    .matcher(jdbcUrl.strip());
+            if (matcher.matches()) {
+                urlHost = matcher.group(1);
+                if (matcher.group(2) != null) urlPort = toInt(matcher.group(2), defaultPort);
+            }
+        }
+        String host = setting(root.resolve(".env"), "DATABASE_HOST",
+                System.getenv().getOrDefault("DATABASE_HOST", urlHost.isBlank() ? "127.0.0.1" : urlHost));
+        int port = toInt(setting(root.resolve(".env"), "DATABASE_PORT",
+                System.getenv().getOrDefault("DATABASE_PORT", Integer.toString(urlPort))), urlPort);
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, port), 700);
             return new Result(Status.PASS, "DATABASE", "diag.databasePortReachable", host + ":" + port);
@@ -408,7 +467,15 @@ public final class Doctor {
         if (!Files.isRegularFile(envFile)) return "";
         try {
             for (String line : Files.readAllLines(envFile, StandardCharsets.UTF_8)) {
-                if (line.startsWith(key + "=")) return line.substring(key.length() + 1).strip();
+                if (line.startsWith(key + "=")) {
+                    String value = line.substring(key.length() + 1).strip();
+                    if (value.length() >= 2
+                            && ((value.startsWith("\"") && value.endsWith("\""))
+                            || (value.startsWith("'") && value.endsWith("'")))) {
+                        value = value.substring(1, value.length() - 1);
+                    }
+                    return value;
+                }
             }
         } catch (IOException ignored) { }
         return "";
@@ -422,25 +489,14 @@ public final class Doctor {
     private record ProcessResult(String output, int exitCode, boolean timedOut) {}
 
     private static ProcessResult runResult(List<String> command) {
-        try {
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            java.util.concurrent.CompletableFuture<String> output = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
-                try (var stream = process.getInputStream()) {
-                    return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-                } catch (IOException ex) {
-                    return "";
-                }
-            });
-            if (!process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                process.waitFor(1, java.util.concurrent.TimeUnit.SECONDS);
-                return new ProcessResult(output.get(1, java.util.concurrent.TimeUnit.SECONDS).strip(), -1, true);
-            }
-            return new ProcessResult(output.get(1, java.util.concurrent.TimeUnit.SECONDS).strip(),
-                    process.exitValue(), false);
-        } catch (Exception ex) {
-            return new ProcessResult("", -1, false);
-        }
+        io.jinit.toolchain.ProcessRunner.Result result = io.jinit.toolchain.ProcessRunner.run(
+                command, java.time.Duration.ofSeconds(8), 256 * 1024);
+        String output = (result.stdout() + result.stderr()).strip();
+        boolean timedOut = result.status() == io.jinit.toolchain.ProcessRunner.Status.TIMEOUT;
+        int exitCode = result.status() == io.jinit.toolchain.ProcessRunner.Status.SUCCESS
+                || result.status() == io.jinit.toolchain.ProcessRunner.Status.NON_ZERO_EXIT
+                ? result.exitCode() : -1;
+        return new ProcessResult(output, exitCode, timedOut);
     }
 
     private static String run(List<String> command) {

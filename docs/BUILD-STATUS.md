@@ -1,23 +1,86 @@
-# Build and verification status — JInit 0.5.2-SNAPSHOT
+# Build e verificação — JInit 1.0.0-SNAPSHOT
 
-## Latest verified CI
+## Estado da branch
 
-- Workflow: [GitHub Actions run #61](https://github.com/BleyneAlviza/Jinit/actions/runs/48142213631).
-- Commit: `b64df172546240ac894dc40c2e4d1e0d4f2f33d9`.
-- Matrix: Eclipse Temurin JDK 21.0.13 and JDK 25.0.5.
-- On **each JDK**: `mvn --batch-mode --no-transfer-progress clean verify` completed with 104 tests, 0 failures, 0 errors and 0 skipped.
-- On **each JDK**: `bash scripts/build.sh` compiled the standalone CLI with `javac --release 21`; all 63 offline self-test checks passed.
-- On **each JDK**: `bash scripts/package.sh` created the Linux `jpackage` tarball and source ZIP, extracted both, and verified the bundled launcher, executable scripts and absence of `.env`.
-- Both matrix jobs and all validation steps, including packaging, completed successfully.
-- Result: **SUCCESS**.
+- Branch: `feat/1.0.0`
+- Commit validado: `bad98be6add6d548894154f6a7a097c0c5891193`
+- Data da CI: 10-12-2026
+- Estado: **CI e análise de segurança aprovadas**.
+- Ainda não existe release/tag `1.0.0`; esta branch permanece em Snapshot.
 
-This verifies the JInit Java 21 bytecode target on Java 21 and Java 25 runtimes and exercises the Linux distribution packaging script on both JDKs. It does not claim that Docker, PostgreSQL, Redis, SDKMAN, or generated applications for every architecture were exercised.
+## CI multiplataforma
 
-## Not covered by this CI
+Execução: [CI #48624471222](https://github.com/BleyneAlviza/Jinit/actions/runs/48647611816)
 
-- Runtime integration against a real Docker daemon, PostgreSQL or Redis.
-- SDKMAN installation/pinning against the live SDKMAN service.
-- End-to-end generated application verification for every architecture. The existing real generated-app evidence covers layered and hexagonal; Clean and Modular still need complete runtime verification.
-- SAST/DAST, independent security review, or production certification.
+| Sistema | JDK | Suite Maven | Self-test | Empacotamento e instalação |
+|---|---:|---:|---:|---|
+| Linux x64 | 21 | 166 testes; 0 falhas/erros; 1 ignorado | 67 verificações | PASS |
+| Linux x64 | 25 | 166 testes; 0 falhas/erros; 1 ignorado | 67 verificações | PASS |
+| Windows x64 | 21 | 166 testes; 0 falhas/erros; 5 ignorados | PASS (CI) | PASS |
+| Windows x64 | 25 | 166 testes; 0 falhas/erros; 5 ignorados | PASS (CI) | PASS |
 
-For the full test evidence and historical local results, see [TEST_REPORT.md](TEST_REPORT.md). This CI is a development verification gate, not a security certification or production approval.
+Os testes ignorados são condicionais à plataforma/ambiente. Nenhuma combinação apresentou falhas ou erros.
+
+A matriz confirmou:
+- suite Maven e compilação do CLI;
+- self-test offline;
+- validação sintáctica dos instaladores/updaters Bash e PowerShell;
+- geração de app-image com runtime Java e smoke test;
+- instalação do comando no PATH do utilizador e verificação de execução;
+- instalação/desinstalação nos ambientes cobertos pelo workflow;
+- criação dos artefactos de distribuição Linux e Windows.
+
+## Projecto Spring Boot gerado com todos os módulos
+
+O job Linux/JDK 21 gerou um projecto Spring Boot com:
+- arquitectura Modular;
+- Java 21 e Spring Boot 4.2.0;
+- H2, autenticação JWT e perfil development;
+- componentes estruturais seleccionados;
+- todos os módulos opcionais seleccionados;
+- pacote adicional Lombok;
+- idioma de projecto português.
+
+O projecto gerado executou `./mvnw clean verify`: **35 testes, 0 falhas, 0 erros e 2 ignorados; BUILD SUCCESS**. Inclui `PaymentIdempotencyTest` (8 testes) e `WebhookIdempotencyTest` (6 testes) emitidos pelo gerador. Isto valida geração, compilação e testes do conjunto integrado de módulos. Não significa que todos os módulos sejam integrações de produção: ver SECURITY-SCOPE.md.
+
+## Análise de segurança
+
+Execução: [Security #48624471006](https://github.com/BleyneAlviza/Jinit/actions/runs/48647611733)
+
+| Controlo | Resultado |
+|---|---|
+| Gitleaks — secret scanning | PASS |
+| CodeQL — SAST | PASS |
+| Trivy — dependências/configuração | PASS |
+| CycloneDX — geração SBOM | PASS |
+
+A aprovação destas ferramentas não equivale a pentest, auditoria independente ou certificação de segurança.
+
+## Artefactos da CI
+
+Foram publicados quatro artefactos temporários no run de CI acima:
+- `jinit-linux-java-21`
+- `jinit-linux-java-25`
+- `jinit-windows-x64-java-21`
+- `jinit-windows-x64-java-25`
+
+Os artefactos estão associados à execução da CI e têm expiração indicada pelo GitHub para 10-03-2027. Não são ainda uma release pública/versionada.
+
+## Limitações e trabalho antes da release
+
+- O workflow `release.yml` ainda não foi executado por tag; não há release/tag 1.0.0 publicada.
+- A CI não executou `docker compose up`, nem integrou contentores PostgreSQL/Redis reais.
+- O teste integrado de todos os módulos compila e testa os contratos gerados, mas não substitui testes de fornecedores externos, protocolos completos ou cenários de produção.
+- MFA TOTP, WebAuthn, SSRF, password breach check e field encryption continuam a ter contratos/scaffolds e precisam das integrações descritas em SECURITY-SCOPE.md.
+- Payments não inclui gateway real (o ciclo de vida de idempotência, fingerprint, expiração e replay estão implementados e testados no projecto gerado); Webhooks deduplica por fingerprint canónica e rejeita conflitos com 409, mas o processamento/reconciliação de negócio do fornecedor continua por integrar.
+- A arquitectura Modular é package-modular num módulo Maven único, não JPMS (ver `docs/MODULAR.md`).
+- Actualizador Linux testado em CI contra uma API fake em loopback (`scripts/test-update.sh`, 6 cenários PASS); o actualizador Windows foi apenas validado sintacticamente em CI — a validação manual Windows está em `docs/RC_TESTING_WINDOWS.md`.
+- Primeira execução com `test-key` falso nos testes gerados falhou o Gitleaks (falso positivo de entropia); corrigido na fonte com chaves construídas por repetição, sem suppressões.
+- Resource Ownership exige aplicação explícita das regras de propriedade em cada caso de uso.
+- Não foi realizado pentest independente, DAST ou teste de carga.
+
+## Conclusão
+
+A branch `feat/1.0.0` passou a CI nas quatro combinações Linux/Windows e Java 21/25 e passou os três controlos automatizados de segurança mais geração SBOM. O projecto de integração com todos os módulos também foi gerado, compilado e testado com sucesso.
+
+**Estado correcto: candidata tecnicamente validada pela CI, em preparação como pré-release `v1.0.0-rc.2` (`v1.0.0-rc.1` superseded: falhou na suite de release, nenhuma release publicada); a release estável 1.0.0 só após validação manual Linux (proprietário) e Windows (professor).** A conclusão de produção depende das integrações externas e validações adicionais listadas acima.

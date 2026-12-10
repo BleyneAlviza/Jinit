@@ -12,6 +12,9 @@ import io.jinit.domain.SecurityProfile;
 import io.jinit.diagnostics.Doctor;
 import io.jinit.generator.ArchitectureGenerator;
 import io.jinit.generator.AuthenticationGenerator;
+import io.jinit.generator.ProjectModuleGenerator;
+import io.jinit.generator.GeneratedSourceLocalizer;
+import io.jinit.generator.ScaffoldComponentGenerator;
 import io.jinit.infrastructure.initializr.InitializrClient;
 import io.jinit.infrastructure.initializr.InitializrMetadataService;
 import io.jinit.i18n.Language;
@@ -83,12 +86,12 @@ public final class JInit {
             }
             switch (effective[0]) {
                 case "--version", "-v", "version" -> System.out.println("jinit " + Brand.VERSION);
-                case "create", "init" -> create(parseOptions(effective));
+                case "create", "init" -> CreateCommand.run(parseOptions(effective), msg);
                 case "doctor", "verify" -> {
-                    if (!doctorCommand(effective)) System.exit(1);
+                    if (!io.jinit.cli.DoctorCommand.run(effective, msg)) System.exit(1);
                 }
                 case "start" -> {
-                    int code = startCommand(effective);
+                    int code = io.jinit.cli.StartCommand.run(effective, msg);
                     if (code != 0) System.exit(code);
                 }
                 case "config" -> configCommand(effective, preferences);
@@ -427,289 +430,10 @@ public final class JInit {
         throw new IllegalArgumentException("Uso: jinit config language | jinit config set language pt|en");
     }
 
-    /** Diagnóstico com reparações estritamente limitadas a permissões conhecidas. */
-    private static boolean doctorCommand(String[] args) throws Exception {
-        boolean fix = false;
-        Path project = Path.of(".");
-        boolean pathSeen = false;
-        for (int i = 1; i < args.length; i++) {
-            if (args[i].equals("--fix")) {
-                fix = true;
-            } else if (args[i].startsWith("--")) {
-                throw new IllegalArgumentException("Uso: jinit doctor [--fix] [pasta]");
-            } else if (!pathSeen) {
-                project = Path.of(args[i]);
-                pathSeen = true;
-            } else {
-                throw new IllegalArgumentException("Uso: jinit doctor [--fix] [pasta]");
-            }
-        }
-        Path root = project.toAbsolutePath().normalize();
-        boolean healthy = true;
-        if (Files.isRegularFile(root.resolve("jinit-manifest.json"))) {
-            try {
-                doctor(root);
-            } catch (Exception ex) {
-                System.err.println("[ERROR] " + safeMessage(ex));
-                healthy = false;
-            }
-        }
-        List<Doctor.Result> results = Doctor.check(root);
-        printDiagnostics(results);
-        healthy = healthy && hasNoBlockingErrors(results);
-        if (fix) {
-            List<Doctor.Fix> fixes = Doctor.safeFixes(root);
-            System.out.println("[doctor] " + msg.get("doctor.fix.header"));
-            if (fixes.isEmpty()) {
-                System.out.println("[doctor] " + msg.get("doctor.fix.none"));
-            } else {
-                for (Doctor.Fix repair : fixes) {
-                    System.out.println("  [FIX] " + msg.get("doctor.fix.executable", root.relativize(repair.path()).toString()));
-                }
-                Doctor.applyFixes(root, fixes);
-                for (Doctor.Fix repair : fixes) {
-                    System.out.println("[doctor] " + msg.get("doctor.fix.applied", root.relativize(repair.path()).toString()));
-                }
-                results = Doctor.check(root);
-                printDiagnostics(results);
-                healthy = hasNoBlockingErrors(results);
-            }
-        }
-        System.out.println("[doctor] " + msg.get(healthy ? "doctor.healthy" : "doctor.unhealthy"));
-        return healthy;
-    }
-
-    private static void printDiagnostics(List<Doctor.Result> results) {
-        for (Doctor.Result result : results) {
-            System.out.println("[" + result.status() + "] " + msg.get(result.messageKey(), result.detail()));
-        }
-    }
-
-    private static boolean hasNoBlockingErrors(List<Doctor.Result> results) {
-        return results.stream().noneMatch(result ->
-                result.status() == Doctor.Status.ERROR || result.status() == Doctor.Status.CRITICAL);
-    }
-
-    /** Arranque guiado: pré-voo, consentimento para .env/Docker e execução do Maven wrapper. */
-    private static int startCommand(String[] args) throws Exception {
-        boolean yes = false;
-        boolean noDocker = false;
-        boolean dryRun = false;
-        Path project = Path.of(".");
-        boolean pathSeen = false;
-        for (int i = 1; i < args.length; i++) {
-            switch (args[i]) {
-                case "--yes", "-y" -> yes = true;
-                case "--no-docker" -> noDocker = true;
-                case "--dry-run" -> dryRun = true;
-                default -> {
-                    if (args[i].startsWith("--")) throw new IllegalArgumentException(msg.get("start.usage"));
-                    if (pathSeen) throw new IllegalArgumentException(msg.get("start.usage"));
-                    project = Path.of(args[i]);
-                    pathSeen = true;
-                }
-            }
-        }
-        Path root = project.toAbsolutePath().normalize();
-        Path manifest = root.resolve("jinit-manifest.json");
-        if (!Files.isRegularFile(manifest, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-            System.err.println("[jinit] " + msg.get("start.notProject"));
-            return 2;
-        }
-        String manifestText = Files.readString(manifest);
-        boolean dockerRequired = manifestText.matches("(?s).*\"docker\"\s*:\s*true.*")
-                && (manifestText.matches("(?s).*\"database\"\s*:\s*\"postgres\".*")
-                || manifestText.matches("(?s).*\"redis\"\s*:\s*true.*"));
-        boolean envMissing = !Files.isRegularFile(root.resolve(".env"), java.nio.file.LinkOption.NOFOLLOW_LINKS);
-
-        if (dryRun) {
-            System.out.println("[start] " + msg.get("start.dryRun"));
-            if (envMissing) System.out.println("  " + msg.get("start.envPrompt"));
-            if (dockerRequired && !noDocker) System.out.println("  docker compose up -d");
-            System.out.println("  ./mvnw spring-boot:run");
-            return 0;
-        }
-
-        if (envMissing) {
-            if (!Files.isRegularFile(root.resolve(".env.example"))) {
-                System.err.println("[jinit] " + msg.get("diag.envExampleMissing", ".env.example"));
-                return 3;
-            }
-            if (!Files.isRegularFile(root.resolve("scripts/bootstrap-env.sh"))) {
-                System.err.println("[jinit] " + msg.get("start.noBootstrap"));
-                return 3;
-            }
-            boolean accepted = yes || new Menu(Console.system(), msg).yesNo(msg.get("start.envPrompt"), true);
-            if (!accepted) {
-                System.out.println("[start] " + msg.get("start.cancelled"));
-                return 3;
-            }
-            int created = runProcess(root, List.of("bash", "scripts/bootstrap-env.sh"));
-            if (created != 0) {
-                System.err.println("[jinit] " + msg.get("start.envFailed", Integer.toString(created)));
-                return 3;
-            }
-            System.out.println("[start] " + msg.get("start.envCreated"));
-        }
-
-        List<Doctor.Result> results = Doctor.check(root);
-        printDiagnostics(results);
-        if (!hasNoBlockingErrors(results) && dockerRequired && !noDocker) {
-            if (dockerComposeAvailable()) {
-                boolean accepted = yes || new Menu(Console.system(), msg).yesNo(msg.get("start.dockerPrompt"), true);
-                if (accepted) {
-                    System.out.println("[start] " + msg.get("start.dockerStarting"));
-                    int started = runProcess(root, List.of("docker", "compose", "up", "-d"));
-                    if (started != 0) {
-                        System.err.println("[jinit] " + msg.get("start.dockerFailed", Integer.toString(started)));
-                        return 3;
-                    }
-                    System.out.println("[start] " + msg.get("start.waitingForServices"));
-                    boolean ready = waitForRequiredServices(root, Duration.ofSeconds(60));
-                    if (!ready) System.out.println("[start] " + msg.get("start.servicesTimeout"));
-                    results = Doctor.check(root);
-                    printDiagnostics(results);
-                }
-            } else {
-                System.err.println("[jinit] " + msg.get("start.dockerUnavailable"));
-            }
-        }
-        if (!hasNoBlockingErrors(results)) {
-            System.err.println("[jinit] " + msg.get("start.servicesUnavailable"));
-            return 3;
-        }
-        if (noDocker && dockerRequired) System.out.println("[start] " + msg.get("start.dockerSkipped"));
-
-        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
-        Path wrapper = root.resolve(windows ? "mvnw.cmd" : "mvnw");
-        if (!Files.isRegularFile(wrapper)) {
-            System.err.println("[jinit] " + msg.get("start.noWrapper"));
-            return 3;
-        }
-        System.out.println("[start] " + msg.get("start.running", root.toString()));
-        int exit = runProcess(root, List.of(windows ? "mvnw.cmd" : "./mvnw", "spring-boot:run"));
-        System.out.println("[start] " + msg.get("start.exit", Integer.toString(exit)));
-        return exit;
-    }
-
-    private static boolean waitForRequiredServices(Path root, Duration timeout) throws InterruptedException {
-        long deadline = System.nanoTime() + timeout.toNanos();
-        while (true) {
-            List<Doctor.Result> checks = Doctor.checkServiceReadiness(root);
-            boolean ready = checks.stream().noneMatch(result ->
-                    result.status() == Doctor.Status.ERROR || result.status() == Doctor.Status.CRITICAL);
-            if (ready) return true;
-            if (System.nanoTime() >= deadline) return false;
-            Thread.sleep(1_000);
-        }
-    }
-
-    private static boolean dockerComposeAvailable() {
-        try {
-            Process process = new ProcessBuilder("docker", "compose", "version")
-                    .redirectErrorStream(true).start();
-            try (InputStream stream = process.getInputStream()) {
-                stream.transferTo(java.io.OutputStream.nullOutputStream());
-            }
-            return process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS) && process.exitValue() == 0;
-        } catch (Exception ex) {
-            return false;
-        }
-    }
-
-    private static int runProcess(Path directory, List<String> command) throws IOException, InterruptedException {
-        Process process = new ProcessBuilder(command).directory(directory.toFile()).inheritIO().start();
-        return process.waitFor();
-    }
-
-    private static void create(Map<String, String> options) throws Exception {
-        // Reject invalid non-interactive options locally before depending on network access.
-        if (options.containsKey("--non-interactive")) validateNonInteractiveOptions(options);
-        System.out.println("[Initializr] " + msg.get("progress.metadata"));
-        InitializrClient client = new InitializrClient();
-        InitializrMetadataService.Catalog catalog = new InitializrMetadataService(client).load();
-        InitializrClient.Metadata metadata = catalog.metadata();
-        if (metadata.fromCache()) System.out.println(msg.get("warning.cachedMetadata"));
-        ProjectConfig config = options.containsKey("--non-interactive")
-                ? configFromOptions(options, metadata.defaultJavaVersion(), catalog.recommendedBoot())
-                : interactiveConfig(options, metadata, catalog.recommendedBoot());
-        validate(config);
-        List<SecurityConfigValidator.Finding> findings = SecurityConfigValidator.validate(config);
-        for (SecurityConfigValidator.Finding finding : findings) {
-            System.out.println("[" + finding.status() + "] " + msg.get(finding.messageKey(), finding.arguments().toArray()));
-        }
-        if (SecurityConfigValidator.blocksGeneration(findings)) {
-            throw new IllegalArgumentException(msg.get("error.invalidConfiguration"));
-        }
-        JavaPackageValidator.Result packageResult = JavaPackageValidator.validate(config.packageName());
-        if (packageResult.styleWarning()) System.out.println(msg.get("warning.package.single", msg.packageStyleWarning(packageResult.detail())));
-        if (!config.rateLimit()) System.out.println(msg.get("warning.rateLimit.disabled"));
-        InitializrMetadataService.requireCompatible(config.springBootVersion(), config.javaVersion());
-        Set<String> dependencyCatalog = client.dependencies(metadata, config.springBootVersion());
-        InitializrClient.validate(metadata, config.javaVersion(), config.springBootVersion(), dependenciesFor(config), dependencyCatalog);
-
-        Path output = config.output().toAbsolutePath().normalize();
-        Files.createDirectories(output);
-        Path target = output.resolve(config.name()).normalize();
-        if (!target.startsWith(output) || target.equals(output)) {
-            throw new IllegalArgumentException(msg.get("error.targetInvalid"));
-        }
-        boolean targetExisted = Files.exists(target);
-        if (targetExisted) {
-            if (Files.isSymbolicLink(target) || !Files.isDirectory(target)) {
-                throw new IllegalStateException("O destino existe e não é uma pasta normal: " + target);
-            }
-            try (var entries = Files.list(target)) {
-                if (entries.findAny().isPresent()) {
-                    throw new IllegalStateException(msg.get("error.targetExists", target));
-                }
-            }
-        }
-
-        Path staging = Files.createTempDirectory(output, ".jinit-" + config.name() + "-");
-        try {
-            List<String> dependencies = dependenciesFor(config);
-            System.out.println("\n[1/4] " + msg.get("step.1"));
-            byte[] archive = client.download(initializrParameters(config, dependencies, metadata));
-            System.out.println("[2/4] " + msg.get("step.2"));
-            InitializrClient.extractSafely(archive, staging);
-            ProjectValidator.validateInitializrArchive(staging);
-            makeExecutable(staging.resolve("mvnw"));
-            System.out.println("[3/4] " + msg.get("step.3"));
-            applySecureBaseline(config, staging, dependencies);
-            System.out.println("[4/4] " + msg.get("step.4"));
-            doctor(staging);
-            ProjectValidator.validateGenerated(config, staging);
-
-            // The destination only becomes visible after generation and structural verification succeed.
-            if (targetExisted) Files.delete(target); // only an empty directory was accepted above
-            try {
-                Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(staging, target);
-            }
-        } catch (Exception ex) {
-            try { deleteTree(staging); } catch (IOException cleanup) { ex.addSuppressed(cleanup); }
-            throw ex;
-        }
-
-        System.out.println("\n" + msg.get("created", target));
-        System.out.println("\n" + msg.get("next.steps"));
-        System.out.println("  cd " + config.name());
-        System.out.println("  ./scripts/bootstrap-env.sh");
-        if (config.docker() && (config.usesRedis() || config.database().equals("postgres"))) System.out.println("  docker compose up -d");
-        if (!config.docker() && config.usesRedis()) System.out.println(msg.get("next.redisExternal"));
-        if (!config.docker() && config.database().equals("postgres")) System.out.println(msg.get("next.postgresExternal"));
-        System.out.println("  set -a && . ./.env && set +a");
-        System.out.println("  ./mvnw verify");
-        System.out.println("  ./mvnw spring-boot:run");
-        System.out.println("\n" + msg.get("note.network"));
-    }
-
     private static ProjectConfigBuilder configBuilder() { return new ProjectConfigBuilder(msg); }
 
     private static ProjectConfig interactiveConfig(Map<String, String> options, InitializrClient.Metadata metadata,
-                                                    String recommendedBoot) throws IOException {
+                                                    String recommendedBoot) throws IOException, InterruptedException {
         return configBuilder().interactiveConfig(options, metadata, recommendedBoot);
     }
     static void validateNonInteractiveOptions(Map<String, String> options) {
@@ -732,144 +456,13 @@ public final class JInit {
     private static boolean parseBoolean(String value, String option) { return configBuilder().parseBoolean(value, option); }
     private static Duration parseDuration(String value, String option) { return configBuilder().parseDuration(value, option); }
 
+    /** Retained for SelfTestRunner; the implementation lives in CreateCommand. */
     static void applySecureBaseline(ProjectConfig c, Path root, List<String> dependencies) throws IOException {
-        String pkgPath = c.packageName().replace('.', '/');
-        Path javaRoot = root.resolve("src/main/java").resolve(pkgPath);
-        Path testRoot = root.resolve("src/test/java").resolve(pkgPath);
-        Files.createDirectories(javaRoot.resolve("config/security"));
-        Files.createDirectories(javaRoot.resolve("common/exception"));
-        Files.createDirectories(javaRoot.resolve("modules/system/dto"));
-        Files.createDirectories(testRoot.resolve("config/security"));
-        Files.createDirectories(testRoot.resolve("architecture"));
-
-        write(javaRoot.resolve("config/security/SecurityConfig.java"), securityConfig(c.packageName(), rateLimitClassName(c)));
-        write(javaRoot.resolve("config/security/JwtProperties.java"), jwtProperties(c.packageName()));
-        write(javaRoot.resolve("config/security/JwtKeyRing.java"), jwtKeyRing(c.packageName()));
-        write(javaRoot.resolve("config/security/RotatingJwtDecoder.java"), jwtDecoder(c.packageName()));
-        write(javaRoot.resolve("config/security/JwtTokenService.java"), jwtTokenService(c.packageName()));
-        write(javaRoot.resolve("config/security/RateLimitProperties.java"), rateLimitProperties(c.packageName()));
-        if (c.usesRedis()) {
-            write(javaRoot.resolve("config/security/RedisRateLimitFilter.java"), rateLimitFilter(c.packageName()));
-        } else if (c.usesInMemoryRateLimit()) {
-            write(javaRoot.resolve("config/security/InMemoryRateLimitFilter.java"), inMemoryRateLimitFilter(c.packageName()));
-        } else {
-            write(javaRoot.resolve("config/security/DisabledRateLimitFilter.java"), disabledRateLimitFilter(c.packageName()));
-        }
-        write(javaRoot.resolve("common/exception/GlobalExceptionHandler.java"), exceptionHandler(c));
-        if (c.architecture().equals("layered")) {
-            write(javaRoot.resolve("modules/system/PublicController.java"), publicController(c.packageName()));
-            write(javaRoot.resolve("modules/system/PrivateController.java"), privateController(c.packageName()));
-            write(javaRoot.resolve("modules/system/dto/ExampleRequest.java"), exampleRequest(c.packageName()));
-        }
-        ArchitectureGenerator.apply(c, root);
-        AuthenticationGenerator.apply(c, root);
-        write(testRoot.resolve("config/security/JwtKeyRotationTest.java"), jwtRotationTest(c.packageName()));
-        write(testRoot.resolve("architecture/SecurityBaselineStructureTest.java"), securityStructureTest(c.packageName(), rateLimitClassName(c), c.usesRedis(), "\"" + c.architecture() + "\""));
-
-        write(root.resolve("src/main/resources/application.yml"), applicationYml(c, dependencies));
-        // Initializr may return application.yaml; this generator owns application.yml, so remove the duplicate source.
-        Files.deleteIfExists(root.resolve("src/main/resources/application.yaml"));
-        Files.deleteIfExists(root.resolve("src/main/resources/application.properties"));
-        write(root.resolve("HELP.md"), generatedHelp(c));
-        if (c.database().equals("h2")) write(root.resolve("src/main/resources/application-dev.yml"), applicationDevYml(c));
-        write(root.resolve("src/test/resources/application.yml"), applicationTestYml(c));
-        if (c.passwordEncoder().equals("argon2id")) addMavenDependency(root,
-                "org.bouncycastle", "bcprov-jdk18on", "1.87");
-        if (c.docker()) {
-            write(root.resolve("src/main/resources/application-docker.yml"), applicationDockerYml(c));
-            write(root.resolve("Dockerfile"), dockerfile(c));
-            write(root.resolve(".dockerignore"), dockerignore());
-            write(root.resolve("docs/DOCKER-GUIDE.md"), dockerGuide(c));
-        }
-        write(root.resolve(".env.example"), envExample(c));
-        write(root.resolve(".gitignore"), gitignore());
-        if (c.docker()) write(root.resolve("compose.yaml"), compose(c));
-        write(root.resolve("scripts/bootstrap-env.sh"), bootstrapEnv(c));
-        write(root.resolve("scripts/rotate-jwt-keys.sh"), rotateKeysScript(c));
-        write(root.resolve("scripts/package-project.sh"), packageProjectScript(c));
-        write(root.resolve("AGENTS.md"), agentsInstructions(c));
-        write(root.resolve("SECURITY.md"), securityPolicy(c));
-        write(root.resolve("docs/SECURITY-BASELINE.md"), securityDocs(c));
-        write(root.resolve("jinit-manifest.json"), manifest(c, dependencies));
-        write(root.resolve("README.md"), generatedReadme(c));
-        write(root.resolve("README-JINIT.md"), generatedReadme(c));
-        makeExecutable(root.resolve("mvnw"));
-        makeExecutable(root.resolve("scripts/bootstrap-env.sh"));
-        makeExecutable(root.resolve("scripts/rotate-jwt-keys.sh"));
-        makeExecutable(root.resolve("scripts/package-project.sh"));
+        CreateCommand.applySecureBaseline(c, root, dependencies);
     }
 
     static void doctor(Path root) throws IOException {
-        Path p = root.toAbsolutePath().normalize();
-        List<String> required = List.of(
-                "pom.xml", "src/main/resources/application.yml", "AGENTS.md", "SECURITY.md",
-                "jinit-manifest.json", "scripts/bootstrap-env.sh", "scripts/rotate-jwt-keys.sh",
-                "src/main/java", "src/test/java");
-        List<String> missing = new ArrayList<>();
-        for (String item : required) if (!Files.exists(p.resolve(item))) missing.add(item);
-        if (Files.exists(p.resolve("src/test/java"))) {
-            try (var paths = Files.walk(p.resolve("src/test/java"))) {
-                List<String> testFiles = paths.filter(Files::isRegularFile).map(path -> path.getFileName().toString()).toList();
-                for (String expected : List.of("JwtKeyRotationTest.java", "SecurityBaselineStructureTest.java")) {
-                    if (!testFiles.contains(expected)) missing.add("src/test/java/**/" + expected);
-                }
-            }
-        }
-        if (Files.exists(p.resolve("src/main/java"))) {
-            try (var paths = Files.walk(p.resolve("src/main/java"))) {
-                List<String> javaFiles = paths.filter(Files::isRegularFile).map(path -> path.getFileName().toString()).toList();
-                for (String expected : List.of("SecurityConfig.java", "JwtKeyRing.java", "RotatingJwtDecoder.java", "GlobalExceptionHandler.java")) {
-                    if (!javaFiles.contains(expected)) missing.add("src/main/java/**/" + expected);
-                }
-            }
-        }
-        Path manifest = p.resolve("jinit-manifest.json");
-        if (Files.exists(manifest)) {
-            boolean dockerEnabled = Files.readString(manifest).matches("(?s).*\"docker\"\\s*:\\s*true.*");
-            if (dockerEnabled && !Files.exists(p.resolve("compose.yaml"))) missing.add("compose.yaml");
-            if (!dockerEnabled && Files.exists(p.resolve("compose.yaml"))) missing.add("compose.yaml inesperado");
-            String manifestText = Files.readString(manifest);
-            Matcher architectureMatcher = Pattern.compile("\"architecture\"\\s*:\\s*\"([^\"]+)\"").matcher(manifestText);
-            String architecture = architectureMatcher.find() ? architectureMatcher.group(1) : "layered";
-            String architectureFile = switch (architecture) {
-                case "hexagonal" -> "HealthService.java";
-                case "clean" -> "HealthUseCase.java";
-                case "modular" -> "AuthenticationFacade.java";
-                default -> "SystemService.java";
-            };
-            if (Files.exists(p.resolve("src/main/java"))) {
-                try (var paths = Files.walk(p.resolve("src/main/java"))) {
-                    boolean present = paths.anyMatch(path -> path.getFileName().toString().equals(architectureFile));
-                    if (!present) missing.add("ficheiro de arquitectura ausente: " + architectureFile);
-                }
-            }
-            boolean rateLimitEnabled = manifestText.matches("(?s).*\"rateLimit\"\\s*:\\s*true.*");
-            boolean redisStorage = manifestText.matches("(?s).*\"rateLimitStorage\"\\s*:\\s*\"redis\".*");
-            boolean redisDeclared = manifestText.matches("(?s).*\"redis\"\\s*:\\s*true.*");
-            boolean redisDependency = manifestText.contains("\"data-redis\"");
-            if (redisStorage != redisDeclared || redisStorage != redisDependency) {
-                missing.add("manifesto inconsistente: rateLimit/redis/dependencies");
-            }
-            if (rateLimitEnabled && !redisStorage && !manifestText.matches("(?s).*\"rateLimitStorage\"\\s*:\\s*\"memory\".*")) {
-                missing.add("manifesto inconsistente: storage do rate limit");
-            }
-            Path appConfig = p.resolve("src/main/resources/application.yml");
-            if (Files.exists(appConfig)) {
-                boolean redisConfigured = Files.readString(appConfig).contains("    redis:");
-                if (redisStorage != redisConfigured) missing.add("application.yml inconsistente com o storage do rateLimit");
-            }
-            Path compose = p.resolve("compose.yaml");
-            if (Files.exists(compose)) {
-                boolean redisService = Files.readString(compose).contains("  redis:");
-                if (redisStorage != redisService) missing.add("compose.yaml inconsistente com o storage do rateLimit");
-            }
-        }
-        if (missing.isEmpty()) {
-            System.out.println("[doctor] " + msg.get("doctor.ok", p));
-        } else {
-            System.out.println("[doctor] " + msg.get("doctor.problems", String.join(", ", missing)));
-        }
-        if (!missing.isEmpty()) throw new IllegalStateException(msg.get("doctor.failed"));
+        io.jinit.cli.DoctorCommand.legacyChecks(root, msg);
     }
 
     private static void selfTest() throws Exception { SelfTestRunner.run(msg); }
@@ -953,6 +546,9 @@ public final class JInit {
     static String compose(ProjectConfig c) { return ProjectTemplates.compose(c); }
     private static String gitignore() { return ProjectTemplates.gitignore(); }
     static String bootstrapEnv(ProjectConfig c) { return ProjectTemplates.bootstrapEnv(c); }
+    static String bootstrapEnvPs1(ProjectConfig c) { return ProjectTemplates.bootstrapEnvPs1(c); }
+    static String rotateKeysPs1(ProjectConfig c) { return ProjectTemplates.rotateKeysPs1(c); }
+    static String packageProjectPs1(ProjectConfig c) { return ProjectTemplates.packageProjectPs1(c); }
     static String packageProjectScript(ProjectConfig c) { return ProjectTemplates.packageProjectScript(c); }
     static String rotateKeysScript(ProjectConfig c) { return ProjectTemplates.rotateKeysScript(c); }
     private static String agentsInstructions(ProjectConfig c) { return ProjectTemplates.agentsInstructions(c); }

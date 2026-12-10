@@ -6,6 +6,7 @@ import java.util.List;
 /** Opções de base de dados suportadas pelo gerador. */
 public enum DatabaseOption {
     POSTGRES("postgres", "menu.db.postgres.title", "menu.db.postgres.desc", true),
+    MYSQL("mysql", "menu.db.mysql.title", "menu.db.mysql.desc", true),
     H2("h2", "menu.db.h2.title", "menu.db.h2.desc", true),
     NONE("none", "menu.db.none.title", "menu.db.none.desc", true);
 
