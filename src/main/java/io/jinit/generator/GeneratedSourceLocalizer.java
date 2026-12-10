@@ -150,10 +150,10 @@ public final class GeneratedSourceLocalizer {
         replaceNamed(mainRoot, "AuthService.java",
                 "static RefreshOutcome success(AuthResponse response)",
                 "static RefreshOutcome sucesso(AuthResponse resposta)");
-        replaceNamed(mainRoot, "AuthService.java", "static RefreshOutcome rejected()", "static RefreshOutcome rejeitado()");
+        replaceNamed(mainRoot, "AuthService.java", "static RefreshOutcome rejected()", "static RefreshOutcome recusado()");
         replaceNamed(mainRoot, "AuthService.java", "new RefreshOutcome(response, false)", "new RefreshOutcome(resposta, false)");
         replaceNamed(mainRoot, "AuthService.java", "RefreshOutcome.success(", "RefreshOutcome.sucesso(");
-        replaceNamed(mainRoot, "AuthService.java", "RefreshOutcome.rejected()", "RefreshOutcome.rejeitado()");
+        replaceNamed(mainRoot, "AuthService.java", "RefreshOutcome.rejected()", "RefreshOutcome.recusado()");
         replaceNamed(mainRoot, "AuthService.java", "outcome.criarResposta()", "outcome.resposta()");
         replaceNamed(mainRoot, "AuthService.java", "outcome.isRejected()", "outcome.rejeitado()");
         replaceNamed(mainRoot, "AuthService.java", "toResponse(", "converterResposta(");
