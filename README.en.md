@@ -1,198 +1,132 @@
-# jinit — secure Spring Boot project initializer
+# jinit — Modular and secure Spring Boot project initializer
 
-**Version 1.0.0-SNAPSHOT** — a Java CLI that queries Spring Initializr and generates configurable Spring Boot projects with architecture, security, database and Docker foundations.
+**Development version: 1.0.0-SNAPSHOT.** JInit uses Spring Initializr for project creation and adds architecture choices, selectable building blocks, functional modules, optional dependencies, a security baseline, developer tooling and cross-platform distribution.
 
-Principle: **Secure by default. Configurable by design. Understandable and maintainable.**
+**Secure by default. Configurable by design. Understandable in Portuguese or English.**
 
 ## Capabilities
 
-| Capability | Status |
+| Area | What JInit provides |
 |---|---|
-| Spring Initializr | Official metadata, Boot-version-specific dependency catalog and ZIP generation |
-| CLI language | Portuguese and English with persistent preference |
-| Generated project language | Portuguese or English scaffold comments, documentation and app-specific method names |
-| Java toolchain | Detect installed JDKs, list releases, install through SDKMAN and pin per project |
-| Spring Boot versions | Live supported versions and Initializr default recommendation |
-| Architectures | Layered, Hexagonal, Clean and Modular |
-| Security profiles | Development, Standard, Strict and Custom |
-| Databases | PostgreSQL, MySQL, H2 and none |
-| Docker | Compose, Dockerfile matched to the project Java version, `.dockerignore`, `.env.example` and Docker profile |
-| Authentication | Registration, login, JWT, rotating refresh tokens, logout and basic RBAC |
-| Diagnostics and startup | `doctor`, `doctor --fix`, `verify`, `start` and `self-test` |
-| Modular customization | Selectable building blocks and functional modules with dependency/prerequisite resolution |
-| Supply Chain Security | Optional Gitleaks, CodeQL, Trivy, CycloneDX SBOM and Dependabot workflows for generated projects |
-| Installation and updates | Linux/Windows app-images with bundled runtime, PATH installation and GitHub Release updater |
-
-MFA TOTP and WebAuthn currently generate starter contracts, not complete protocol implementations. Account Recovery generates strong tokens, hashes and one-time consumption, but does not deliver email/SMS or perform the final password change. OAuth2/OIDC and email verification are not included. `jinit update` updates an installed app from the latest GitHub Release.
+| Spring Initializr | Official metadata, Boot-version-specific dependency catalog and project ZIP generation |
+| Architecture | Layered, Hexagonal, Clean and Modular Monolith |
+| Structure | Independent selection of Controller, Service, Repository, Entity, DTO, Mapper, Exception and Configuration |
+| Modules | Payments, Webhooks, Idempotency, Notifications, Audit, Secure Uploads, MFA TOTP, WebAuthn, SSRF Protection, Password Breach Check, Field Encryption, Observability, Account Recovery, Resource Ownership and Supply Chain Security |
+| Additional packages | Select other dependencies advertised by Spring Initializr for the selected Spring Boot version |
+| Security | Development, Standard, Strict and Custom profiles, JWT authentication, refresh rotation, rate limiting and mandatory security controls |
+| Databases | PostgreSQL, MySQL, H2 or none |
+| Infrastructure | Docker Compose, Dockerfile, .dockerignore, .env.example and Docker-aware configuration |
+| Languages | Portuguese/English CLI and Portuguese/English generated application code/documentation |
+| Toolchain | JDK detection/management, SDKMAN, doctor, verify, start and self-test |
+| Distribution | Linux/Windows app-images with bundled runtime, PATH installers, uninstallers and GitHub Release updater |
 
 ## Requirements
 
 - JDK 21+ to build JInit from source.
-- Java runtime 21+ only to run a prebuilt JAR directly; Linux/Windows app-image installations include their own runtime.
-- Linux and Windows `jpackage` app-images bundle their own runtime and do not require Java on the host system.
-- Internet access to `start.spring.io` for project generation.
-- The selected JDK and Maven Central access to build generated projects.
-- Docker is optional. Redis, PostgreSQL and MySQL can be external services.
-- To install additional Java versions through JInit, install SDKMAN once: <https://sdkman.io/install/>.
+- Linux/Windows app-images bundle a Java runtime; end users do not need to install Java separately.
+- Internet access to query start.spring.io and download dependencies from Maven Central.
+- Docker is optional. PostgreSQL, MySQL and Redis may run as external services.
+- SDKMAN is only needed when using JInit to install additional Java versions.
 
-## Build and run
+## Build, run and install locally
 
-```bash
-./scripts/build.sh
-java -jar dist/jinit.jar --version
-java -jar dist/jinit.jar --help
-java -jar dist/jinit.jar self-test
-```
+    ./scripts/build.sh
+    java -jar dist/jinit.jar --version
+    java -jar dist/jinit.jar --help
+    java -jar dist/jinit.jar self-test
 
-Install a user-local launcher on Linux:
+Install locally on Linux:
 
-```bash
-./scripts/install.sh
-export PATH="$HOME/.local/bin:$PATH"
-jinit --version
-```
+    ./scripts/install.sh
+    export PATH="$HOME/.local/bin:$PATH"
+    jinit --version
 
-The Linux installer copies the app-image with its bundled runtime into `~/.local/lib/jinit/app`; no separate Java runtime is needed on PATH after installation.
+On Windows PowerShell, from the repository root:
 
-## Inspect Java and Spring Boot releases
+    .\scripts\build.ps1
+    .\scripts\package-windows.ps1
+    .\scripts\install.ps1 -NoBuild
+    jinit --version
 
-```bash
-jinit versions
-jinit java current
-jinit java list
-```
-
-`jinit versions` queries the official Spring Initializr catalog. The Java recommendation is the newest LTS release also supported by Initializr. The locally installed JDK is shown separately and is preselected by the wizard when compatible.
-
-`jinit java list` detects installed JDKs and, when SDKMAN is installed, displays its remote candidates. Use the exact SDKMAN identifier shown by the command, for example `25-tem`:
-
-```bash
-jinit java install 25-tem
-jinit java pin 25-tem .
-```
-
-Installation is user-scoped through SDKMAN. JInit does not use `sudo` or replace the operating system Java. `pin` creates `.sdkmanrc`; run `sdk env` inside the project to activate it. A CLI process cannot modify its parent terminal environment automatically.
+Installation is per-user. On Linux, the launcher is stored in ~/.local/bin/jinit and the app-image in ~/.local/lib/jinit/app. On Windows, the install directory is %LOCALAPPDATA%\Programs\JInit.
 
 ## Create a project
 
-```bash
-jinit --lang en create
-```
+    jinit --lang en create
 
-The wizard lists supported Java and Spring Boot versions, marks recommendations, and identifies the installed JDK. You remain free to choose another compatible version. CLI interface language (`--lang`) is independent from generated code/documentation language (`--project-language`). In `pt` projects, JInit-owned scaffold methods and comments are generated in Portuguese; in `en` projects, they are generated in English. Packages, folders, classes, module IDs, options and security attributes remain in English. Java/Spring/JPA framework methods and library contracts also remain in English for compatibility.
+The wizard collects the selected options through multi-select menus. On supported interactive terminals, use arrow keys to navigate, Space to toggle, C to clear and Enter to confirm. The layout adapts to terminal width with one, two or three columns. Non-TTY terminals and CI retain a numbered input fallback for automation.
 
 Non-interactive example:
 
-```bash
-jinit --lang en create --non-interactive --name api \
-  --package ao.demo.api --java 21 --spring-boot 4.2.0 \
-  --project-language en --architecture modular --db h2 \
-  --docker false --security-profile development --authentication jwt \
-  --components controller,service,repository,dto,entity \
-  --modules payments,audit
-```
+    jinit --lang en create --non-interactive --name payments-api --package ao.demo.payments --java 21 --spring-boot 4.2.0 --project-language en --architecture modular --db h2 --docker false --security-profile standard --authentication jwt --components controller,service,repository,entity,dto,mapper --modules payments,audit --packages lombok,mapstruct --output ./payments-api
 
-### Selectable building blocks and modules
+Check jinit versions first; the example version is not a promise that it will remain available or be the default.
 
-The architecture (Layered, Hexagonal, Clean or Modular) defines the overall organization. Separately, choose the building blocks to generate: `controller`, `service`, `repository`, `entity`, `dto`, `mapper`, `exception` and `configuration`.
+### Assemble a project from building blocks
 
-You can also select functional modules: `payments`, `webhooks`, `idempotency`, `notifications`, `audit`, `secure-uploads`, `mfa-totp`, `webauthn`, `ssrf-protection`, `password-breach-check`, `field-encryption`, `observability`, `account-recovery`, `resource-ownership` and `supply-chain-security`. JInit resolves known prerequisites and dependencies, validates the choices and records them in `jinit-manifest.json`. For example, `payments` automatically enables `webhooks` and `idempotency`, requires a database and adds JPA.
+The user makes three independent selections:
 
-Use `--components` and `--modules` in non-interactive mode, with comma-separated IDs. Technical module terms and security attributes intentionally remain in English.
+1. **Architecture:** Layered, Hexagonal, Clean or Modular Monolith.
+2. **Structural components:** controller, service, repository, entity, dto, mapper, exception and configuration. Generated files are placed in architecture-appropriate folders.
+3. **Modules and packages:** modules add features, folders, classes and known dependencies; --packages adds other dependencies available in the Spring Initializr catalog for the selected Spring Boot version.
 
-**Important limits:** payment, WebAuthn, MFA, upload, SSRF, encryption and breached-password modules provide starter scaffolds/contracts. They do not replace provider integration and validation, atomic storage, antivirus, KMS or a complete protocol implementation. The generated payment gateway fails safely until configured; it never reports a charge as successful by default.
+For example, selecting payments automatically adds webhooks and idempotency, enables the required persistence dependencies and records the selections in jinit-manifest.json. --modules and --components accept comma-separated IDs; --packages accepts Spring Initializr dependency IDs.
 
-Check `jinit versions` for the current Spring Boot catalog rather than assuming the example version remains the default.
+### Payments and webhooks
+
+The Payments scaffold requires authentication and a database. Its endpoint requires Idempotency-Key, scopes the reservation to the authenticated subject and stores only a SHA-256 hash of the key. A unique primary-key insert prevents concurrent reservations of the same key. The default gateway fails safely: it does not confirm or simulate a completed payment.
+
+The Webhooks module permits the callback route only when selected. The route requires an HMAC-SHA256 signature, a timestamp within a five-minute window and an event ID. JInit stores the event ID and payload hash for deduplication; it does not store the full payload or independently prove that a payment was received.
+
+**External integration is still required:** implement the chosen provider adapter, confirm the provider's actual signing format, process provider events, reconcile payments server-to-server and define retention policies. The idempotency scaffold still needs expiry/cleanup, request fingerprinting and original-response replay to provide the complete behaviour expected in a financial system. Do not use the demonstration gateway in production.
+
+### Generated code language
+
+--lang selects the CLI language; --project-language pt|en selects the generated project language. In pt projects, business methods and comments authored by JInit are in Portuguese; in en projects, they are in English. Class names, packages, folders, modules, options and security attributes remain in English. Java/Spring/JPA-required methods and library contracts retain the names defined by their frameworks.
 
 ## Validate and start
 
-```bash
-jinit doctor ./api
-jinit doctor --fix ./api
-jinit start ./api --dry-run
-jinit start ./api --yes
-```
+    jinit doctor ./payments-api
+    jinit verify ./payments-api
+    jinit start ./payments-api --dry-run
+    jinit start ./payments-api --yes
 
-`doctor` checks the JDK, `mvnw`, script permissions, `.env`, manifest consistency, security profile, Docker CLI/daemon/Compose, Redis, PostgreSQL/MySQL and ports. `doctor --fix` applies only safe repairs: it makes known scripts executable and restores `.env` permissions to `600`; it never follows symlinks or modifies files outside the project.
+doctor checks the toolchain, permissions, .env, manifest, security configuration, Docker/Compose, Redis, databases and ports. doctor --fix applies only known safe repairs. start validates the project, prepares .env with consent, starts required support services and runs the Maven Wrapper.
 
-`start` validates the project, creates `.env` with consent, starts `docker compose up -d` when support services are required, and runs the Maven Wrapper. On Windows, use `jinit start .`; you do not need to invoke `mvnw.cmd` manually. Use `--dry-run` to inspect the plan without changing anything and `--no-docker` when external services are already available.
+Run JInit's own tests and packaging scripts:
 
-```bash
-./scripts/test.sh
-./scripts/package.sh
-```
+    ./scripts/test.sh
+    ./scripts/build.sh
+    ./scripts/package.sh
 
-JInit marks the Maven wrapper executable when extracting the Starter ZIP. If another transfer process strips Unix permissions, run `chmod +x mvnw scripts/*.sh` once.
+## Security profiles and limits
 
-## Distribution packages
+JInit maintains a mandatory baseline: input validation, errors without internal details, security headers, configurable CORS, authentication/authorization when selected, profile-based rate limiting and secret handling. Optional modules resolve known dependencies.
 
-The packaging phase provides three platform/source artifacts:
+Not every option is a ready-to-use integration. MFA TOTP, WebAuthn, Secure Uploads, SSRF Protection, Password Breach Check and Field Encryption include contracts/scaffolds that require further implementation and configuration. Resource Ownership provides a policy/checklist that the developer must apply to each use case. Supply Chain Security generates workflows and tools; it does not automatically enable 2FA, branch protection, human review or penetration testing. No profile certifies an application or guarantees that it has no vulnerabilities.
 
-- `jinit-0.7.0-SNAPSHOT-linux.tar.gz` — Linux app-image with a bundled Java runtime;
-- `jinit-0.7.0-SNAPSHOT-windows-x64.zip` — Windows x64 app-image with `jinit.exe` and a bundled Java runtime;
-- `jinit-0.7.0-SNAPSHOT-source.zip` — complete source code, scripts and documentation.
+In-memory H2 is for development/testing; its data disappears when the application stops. Do not use it as production storage.
 
-On Linux, extract and run:
+## Remote installation and updates
 
-```bash
-tar -xzf jinit-0.7.0-SNAPSHOT-linux.tar.gz
-./jinit/bin/jinit --version
-```
+The remote installer and jinit update query the latest GitHub Release, verify SHA-256 and check the executable version before replacing the app-image. Expected release artifacts are:
 
-On Windows, use `scripts/package-windows.ps1` to create the app-image and `scripts/install.ps1` to install the global `jinit` command in the user's PATH. The ZIP itself contains the executable and runtime; the script configures the installation.
+- jinit-<version>-linux.tar.gz;
+- jinit-<version>-windows-x64.zip;
+- jinit-<version>-source.zip;
+- SHA256SUMS.txt.
 
-Packaging validates extraction, launchers, required files and the absence of `.env` from the artifacts. Packages are specific to the operating system and architecture on which they were built.
+**Distribution status:** branch feat/1.0.0 is still under development; tag v1.0.0 and a GitHub Release have not been published. The repository is private, so an external teacher or tester needs repository access until visibility and the release are prepared. Never share tokens in public commands or scripts.
 
-## Validation inherited from 0.6.0
-
-**Note:** the results below belong to the local 0.6.0-SNAPSHOT validation and do not represent complete approval of 0.7.0. For the current phase 7 status, see `docs/BUILD-STATUS.md` and the CI for branch `feat/0.7.0`.
-
-- JInit CLI: **108 JUnit tests, 0 failures, 0 errors and 0 skipped** on JDK 21.0.13.1 and Zulu JDK 25.0.1; `BUILD SUCCESS` on both runtimes.
-- Offline self-test: **63 checks passed** on JDK 21 and JDK 25; JInit remains compiled with `--release 21`.
-- Java 21 architectures (no authentication, H2): Layered, Hexagonal, Clean and Modular, **7 tests each (28 total)**; all four compiled, started, returned HTTP 200 from `/actuator/health` and shut down gracefully.
-- Java 17: all four architectures passed `./mvnw clean verify` with **7 tests each (28)** on OpenJDK 17.0.21.1.
-- Java 25 + Docker/PostgreSQL/Redis/JWT: all four architectures passed `clean verify` with **21 tests each (84)** on Zulu JDK 25.0.1. Containers were not started.
-- Java 21 authentication: all four architectures passed **21 tests each (84)**; all four started and returned 200 for registration, login, `/api/auth/me` and refresh, and 403 for `/api/admin/ping` with `ROLE_USER`.
-- Docker: all four `compose.yaml` files passed static YAML validation (services, healthchecks, loopback ports, volumes and required secrets); Dockerfiles use `ARG JAVA_VERSION` matching the project. `jinit doctor` confirmed Docker **29.1.3** and Docker Compose **v5.5.1** with an accessible daemon. Maven/Temurin 17, 21 and 25 images exist on Docker Hub.
-- 0.6.0 packaging produced Linux and source artifacts; Windows distribution was added in 0.7.0.
-
-Not executed / blocked: `docker compose up`, container creation, live PostgreSQL/Redis connectivity, `docker compose config` through the CLI (the harness blocks direct Docker commands; configuration was validated with a YAML parser) and a real SDKMAN installation. Java 27 was not compiled; Docker generation for Java 27 is rejected because the official Maven image does not exist yet.
-
-History: the 0.5.2 CI ([run #61](https://github.com/BleyneAlviza/Jinit/actions/runs/48142213631)) passed **104 tests** on JDK 21 and 25. That run does not cover 0.6.0, which has not been pushed.
-
-## Security notes
-
-Never share or commit `.env`. Use `.env.example` and run `./scripts/bootstrap-env.sh` to generate local secrets. Standard/Strict profiles using Redis rate limiting require an accessible Redis server. When Docker generation is disabled, configure Redis externally. `docker compose up -d` starts support services only; the host application uses `localhost`, while `SPRING_PROFILES_ACTIVE=docker` is only for running inside the Compose network.
-
-In-memory H2 is for development and tests; its data disappears when the application stops. Do not treat it as production storage.
-
-## Localization conventions
-
-The CLI and generated documentation have separate language settings. Code identifiers (`config`, `modules`, `authentication`, class names and Java packages) stay in English for consistency with the Java/Spring ecosystem and build tools. Localization never renames technical identifiers.
+See docs/INSTALLATION.md for remote installation commands and requirements. Do not create the v1.0.0 tag until CI and generated-project tests have been approved.
 
 ## Documentation
 
-See `docs/CLI_GUIDE.md`, `docs/INITIALIZR_API.md`, `docs/INSTALLATION.md`, `docs/TOOLCHAIN.md`, `docs/I18N.md`, `docs/AUTHENTICATION.md`, `docs/SECURITY_CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/TEST_REPORT.md` and `docs/AUDIT_REPORT.md`.
+- docs/ARCHITECTURE.md — JInit architecture.
+- docs/CLI_GUIDE.md — CLI commands and options.
+- docs/I18N.md — Portuguese/English conventions.
+- docs/INSTALLATION.md — local/remote installation, updates and removal.
+- docs/SECURITY-SCOPE.md and docs/OWASP-COVERAGE.md — actual security coverage and limits.
+- docs/BUILD-STATUS.md and docs/TEST_REPORT.md — CI validation and test results.
 
 MIT licensed. Generated applications remain subject to the licenses of their dependencies.
-
- 
-## Database, Docker and security in 0.7.0
-
-- Available databases: PostgreSQL, MySQL, H2, or none (without local authentication).
-- With Docker enabled, the main configuration is `application.yml` and infrastructure is defined in `compose.yaml`.
-- With Docker disabled, the main configuration is `application.properties`; provide PostgreSQL/MySQL/Redis externally.
-- Local JWT authentication is enabled by default. Use `--authentication none` only when integrating an external identity provider or when authentication should not be generated.
-- No administrator is created with a preset password. Administrator bootstrap remains explicit and requires secrets supplied by the operator.
-
-## Windows installation
-
-A JDK 21+ is required to build the package. From the repository folder in PowerShell:
-
-```powershell
-.\scripts\package-windows.ps1
-.\scripts\install.ps1
-jinit --version
-```
-
-The Windows x64 package bundles its own Java runtime. Installation is per-user under `%LOCALAPPDATA%\Programs\JInit` and adds the `jinit` command to the user's PATH. Open a new terminal after installation. Uninstall with `pwsh -File .\scripts\uninstall.ps1`.
