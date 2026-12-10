@@ -2,6 +2,11 @@ name: release
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build and validate (e.g. 1.0.0-rc.1). Manual runs never publish.'
+        required: true
+        type: string
   push:
     tags: ['v*']
 
@@ -19,10 +24,23 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - name: Set the binary and Maven version from the release tag
+      - name: Resolve and validate the release version
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          # Version selection is explicit and validated. A branch name from a
+          # manual run must never be interpreted as a Maven version.
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$INPUT_VERSION"
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid version '$version'. Expected MAJOR.MINOR.PATCH with optional -suffix." >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
           sed -i "s/1.0.0-SNAPSHOT/$version/g" pom.xml src/main/java/io/jinit/Brand.java
           if grep -R "1.0.0-SNAPSHOT" pom.xml src/main/java/io/jinit/Brand.java; then
             echo "Snapshot version remained in release sources" >&2
@@ -105,4 +123,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" release-assets/* --verify-tag --title "JInit $TAG" --generate-notes
+        run: |
+          if [[ "$TAG" == *-* ]]; then
+            gh release create "$TAG" release-assets/* --verify-tag --title "JInit $TAG" --generate-notes --prerelease
+          else
+            gh release create "$TAG" release-assets/* --verify-tag --title "JInit $TAG" --generate-notes
+          fi

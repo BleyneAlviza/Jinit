@@ -35,6 +35,8 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress clean verify
       - name: Validate Bash installer and updater syntax
         run: bash -n scripts/install.sh scripts/uninstall.sh scripts/update.sh scripts/install-remote.sh
+      - name: Test Linux updater against a loopback fake release API
+        run: bash scripts/test-update.sh
       - name: Compile standalone CLI and run offline self-test
         run: bash scripts/build.sh
       - name: Generate and compile a project with every optional module

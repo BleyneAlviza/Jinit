@@ -26,6 +26,15 @@ try {
     throw "Could not access the latest GitHub release. The repository may be private; set JINIT_GITHUB_TOKEN with read access."
 }
 $version = ([string]$release.tag_name) -replace '^v', ''
+if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Invalid release version tag." }
+$currentExe = Join-Path $InstallRoot "jinit.exe"
+if (Test-Path $currentExe) {
+    $currentOutput = (& $currentExe --version 2>&1 | Out-String)
+    if ($currentOutput -match "jinit\s+$([regex]::Escape($version))\b") {
+        Write-Host "JInit $version is already installed; nothing to update."
+        return
+    }
+}
 $archiveName = "jinit-$version-windows-x64.zip"
 $archiveAsset = $release.assets | Where-Object { $_.name -eq $archiveName } | Select-Object -First 1
 $checksumAsset = $release.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" } | Select-Object -First 1
@@ -47,6 +56,19 @@ try {
     if ($expected -ne $actual) { throw "SHA-256 verification failed. Existing installation was not changed." }
 
     $extract = Join-Path $temp "extract"
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zipArchive = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
+    try {
+        $extractFull = [IO.Path]::GetFullPath($extract)
+        foreach ($entry in $zipArchive.Entries) {
+            $destination = [IO.Path]::GetFullPath((Join-Path $extractFull $entry.FullName))
+            if ($destination -ne $extractFull -and -not $destination.StartsWith($extractFull + [IO.Path]::DirectorySeparatorChar)) {
+                throw "Archive entry escapes the destination directory: $($entry.FullName)"
+            }
+        }
+    } finally {
+        $zipArchive.Dispose()
+    }
     Expand-Archive -LiteralPath $archivePath -DestinationPath $extract -Force
     $newExe = Join-Path $extract "jinit.exe"
     if (-not (Test-Path $newExe)) { throw "The downloaded archive does not contain jinit.exe." }
