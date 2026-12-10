@@ -37,7 +37,7 @@ final class ProjectConfigBuilder {
             "--name", "--package", "--java", "--spring-boot", "--project-language", "--architecture", "--db", "--rate-limit",
             "--output", "--security-profile", "--rate-limit-max", "--rate-limit-window",
             "--rate-limit-ban-duration", "--rate-limit-fail-mode", "--bcrypt-strength", "--docker", "--authentication", "--password-encoder", "--login-identifier",
-            "--public-registration", "--access-token-ttl", "--refresh-token-ttl", "--modules", "--components");
+            "--public-registration", "--access-token-ttl", "--refresh-token-ttl", "--modules", "--components", "--packages");
 
     record ProfileDefaults(long maxRequests, Duration window, Duration banDuration) {}
 
@@ -249,6 +249,16 @@ final class ProjectConfigBuilder {
                     msg.get("prompt.components"), ProjectModuleCatalog.componentChoices(msg),
                     Set.of("controller", "service", "repository", "dto", "entity"));
         }
+        Set<String> selectedPackages;
+        if (options.containsKey("--packages")) {
+            selectedPackages = ProjectModuleCatalog.parsePackages(options.get("--packages"));
+        } else {
+            List<ProjectModuleCatalog.Choice> packageChoices =
+                    ProjectModuleCatalog.packageChoices(metadata.dependencyIds());
+            selectedPackages = packageChoices.isEmpty() ? Set.of()
+                    : new CheckboxMenu(Console.system(), msg).select(
+                            msg.get("prompt.packages"), packageChoices, Set.of());
+        }
 
         String output = ask(scanner, options, "--output", msg.get("prompt.output"), ".");
         System.out.println(msg.get("summary.versions", javaVersion, bootVersion));
@@ -266,7 +276,7 @@ final class ProjectConfigBuilder {
         return new ProjectConfig(name, packageName, javaVersion, architecture.id(), database.id(), profile.id(),
                 rateLimit, maxRequests, window, banDuration, failOpen, bcryptStrength, Path.of(output), docker,
                 authentication.id(), passwordEncoder, loginIdentifier, publicRegistration,
-                accessTokenTtl, refreshTokenTtl, true, bootVersion, projectLanguage, selectedModules, selectedComponents);
+                accessTokenTtl, refreshTokenTtl, true, bootVersion, projectLanguage, selectedModules, selectedComponents, selectedPackages);
     }
 
     private ArchitectureOption architectureFromOption(String value) {
@@ -318,7 +328,8 @@ final class ProjectConfigBuilder {
                 true, options.getOrDefault("--spring-boot", defaultBootVersion),
                 options.getOrDefault("--project-language", msg.language().code()),
                 ProjectModuleCatalog.expand(ProjectModuleCatalog.parse(options.getOrDefault("--modules", ""))),
-                ProjectModuleCatalog.parseComponents(options.getOrDefault("--components", "")));
+                ProjectModuleCatalog.parseComponents(options.getOrDefault("--components", "")),
+                ProjectModuleCatalog.parsePackages(options.getOrDefault("--packages", "")));
     }
 
     ProfileDefaults profileDefaults(String profile) {
