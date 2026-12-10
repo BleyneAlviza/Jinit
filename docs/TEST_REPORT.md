@@ -3,9 +3,9 @@
 ## Identificação
 
 - Branch: `feat/1.0.0`
-- Commit: `03bba3becb55ffd02833df15f1300a96ffaafc0b`
-- Execução CI: [48624471222](https://github.com/BleyneAlviza/Jinit/actions/runs/48624471222)
-- Execução Security: [48624471006](https://github.com/BleyneAlviza/Jinit/actions/runs/48624471006)
+- Commit: `bad98be6add6d548894154f6a7a097c0c5891193`
+- Execução CI: [48624471222](https://github.com/BleyneAlviza/Jinit/actions/runs/48647611816)
+- Execução Security: [48624471006](https://github.com/BleyneAlviza/Jinit/actions/runs/48647611733)
 - Data: 10-12-2026
 
 ## 1. Suite do JInit

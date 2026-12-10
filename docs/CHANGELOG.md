@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0-rc.1 — 10-12-2026 (pré-release)
+## 1.0.0-rc.2 — 10-12-2026 (pré-release)
 
 Remediação completa das seis observações da validação externa, com testes de regressão:
 
@@ -13,6 +13,8 @@ Remediação completa das seis observações da validação externa, com testes 
 - Refactor: `JInit.java` de 1045 para ~570 linhas (`StartCommand`, `DoctorCommand`, `CreateCommand` extraídos, comportamento CLI preservado).
 - Release: validação explícita de versão no workflow (dispatch manual nunca usa o nome da branch), tags `-rc.*` publicadas como pré-release, actualizadores com token fora da linha de comandos, atalho já-actualizado e rejeição de ligações perigosas nos pacotes; harness `scripts/test-update.sh` em CI.
 - Suite JInit: 166 testes (0 falhas); projecto gerado com todos os módulos: 35 testes (0 falhas), incluindo os novos testes gerados de pagamentos/webhooks. CI e segurança aprovadas (runs 48624471222 / 48624471006).
+
+A primeira tentativa `v1.0.0-rc.1` falhou na suite de release porque `CliContractTest` comparava contra `1.0.0-SNAPSHOT` hardcoded; corrigido para derivar de `Brand.VERSION`. Nenhuma release foi publicada a partir de `rc.1` (tag superseded; remoção aguarda aprovação do proprietário).
 
 A release estável `v1.0.0` permanece bloqueada até à validação manual do proprietário (Linux) e do professor (Windows) — ver `docs/RC_TESTING_LINUX.md` e `docs/RC_TESTING_WINDOWS.md`.
 

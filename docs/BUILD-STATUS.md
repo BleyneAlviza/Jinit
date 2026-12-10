@@ -3,14 +3,14 @@
 ## Estado da branch
 
 - Branch: `feat/1.0.0`
-- Commit validado: `03bba3becb55ffd02833df15f1300a96ffaafc0b`
+- Commit validado: `bad98be6add6d548894154f6a7a097c0c5891193`
 - Data da CI: 10-12-2026
 - Estado: **CI e análise de segurança aprovadas**.
 - Ainda não existe release/tag `1.0.0`; esta branch permanece em Snapshot.
 
 ## CI multiplataforma
 
-Execução: [CI #48624471222](https://github.com/BleyneAlviza/Jinit/actions/runs/48624471222)
+Execução: [CI #48624471222](https://github.com/BleyneAlviza/Jinit/actions/runs/48647611816)
 
 | Sistema | JDK | Suite Maven | Self-test | Empacotamento e instalação |
 |---|---:|---:|---:|---|
@@ -45,7 +45,7 @@ O projecto gerado executou `./mvnw clean verify`: **35 testes, 0 falhas, 0 erros
 
 ## Análise de segurança
 
-Execução: [Security #48624471006](https://github.com/BleyneAlviza/Jinit/actions/runs/48624471006)
+Execução: [Security #48624471006](https://github.com/BleyneAlviza/Jinit/actions/runs/48647611733)
 
 | Controlo | Resultado |
 |---|---|
@@ -83,4 +83,4 @@ Os artefactos estão associados à execução da CI e têm expiração indicada 
 
 A branch `feat/1.0.0` passou a CI nas quatro combinações Linux/Windows e Java 21/25 e passou os três controlos automatizados de segurança mais geração SBOM. O projecto de integração com todos os módulos também foi gerado, compilado e testado com sucesso.
 
-**Estado correcto: candidata tecnicamente validada pela CI, em preparação como pré-release `v1.0.0-rc.1`; a release estável 1.0.0 só após validação manual Linux (proprietário) e Windows (professor).** A conclusão de produção depende das integrações externas e validações adicionais listadas acima.
+**Estado correcto: candidata tecnicamente validada pela CI, em preparação como pré-release `v1.0.0-rc.2` (`v1.0.0-rc.1` superseded: falhou na suite de release, nenhuma release publicada); a release estável 1.0.0 só após validação manual Linux (proprietário) e Windows (professor).** A conclusão de produção depende das integrações externas e validações adicionais listadas acima.
