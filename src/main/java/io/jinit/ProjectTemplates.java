@@ -409,8 +409,8 @@ final class ProjectTemplates {
                   + (c.database().equals("mysql") && c.docker() ? "MYSQL_ROOT_PASSWORD=GERADO_PELO_SCRIPT\n" : "")
                 : "";
         String webhook = c.selectedModules().contains("webhooks")
-                ? (english ? "# Configure the provider webhook signing secret.\\n" : "# Configura o segredo de assinatura do webhook do fornecedor.\\n")
-                  + "JINIT_WEBHOOK_SECRET=\\n"
+                ? (english ? "# Configure the provider webhook signing secret.\n" : "# Configura o segredo de assinatura do webhook do fornecedor.\n")
+                  + "JINIT_WEBHOOK_SECRET=\n"
                 : "";
         String bootstrap = c.authenticationEnabled()
                 ? (english
