@@ -1,0 +1,51 @@
+package io.jinit;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import io.jinit.domain.ProjectConfig;
+import io.jinit.domain.ProjectModuleCatalog;
+import io.jinit.i18n.Language;
+import io.jinit.i18n.Messages;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class ProjectModuleDependencyTest {
+    @Test
+    void selectingPaymentsExpandsRequiredModulesAndDependencies() {
+        ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
+        ProjectConfig config = builder.configFromOptions(Map.of(
+                "--modules", "payments",
+                "--components", "controller,service",
+                "--project-language", "pt"), "21", "4.2.0");
+
+        assertTrue(config.selectedModules().containsAll(Set.of("payments", "webhooks", "idempotency")));
+        assertTrue(config.selectedComponents().containsAll(Set.of("controller", "service")));
+        assertTrue(JInit.dependenciesFor(config).containsAll(Set.of("data-jpa", "postgresql")));
+        String manifest = JInit.manifest(config, JInit.dependenciesFor(config));
+        assertTrue(manifest.contains("\"payments\""));
+        assertTrue(manifest.contains("\"webhooks\""));
+        assertTrue(manifest.contains("\"controller\""));
+    }
+
+    @Test
+    void paymentModuleCannotBeGeneratedWithoutPersistentDatabase() {
+        ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
+        ProjectConfig config = builder.configFromOptions(Map.of(
+                "--modules", "payments",
+                "--db", "none",
+                "--authentication", "none"), "21", "4.2.0");
+        assertThrows(IllegalArgumentException.class, () -> builder.validate(config));
+    }
+
+    @Test
+    void unknownModuleCannotSilentlyEnterTheGeneratedProject() {
+        ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
+        assertThrows(IllegalArgumentException.class, () -> builder.configFromOptions(
+                Map.of("--modules", "payments,unknown"), "21", "4.2.0"));
+        assertFalse(ProjectModuleCatalog.expand(Set.of("audit")).contains("payments"));
+    }
+}
