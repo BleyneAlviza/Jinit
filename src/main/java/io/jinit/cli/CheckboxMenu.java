@@ -153,8 +153,8 @@ public final class CheckboxMenu {
             StringBuilder data = new StringBuilder();
             for (Choice choice : choices) {
                 data.append(encode(choice.id())).append('|')
-                        .append(encode(messages.get(choice.titleKey()))).append('|')
-                        .append(encode(messages.get(choice.descriptionKey()))).append('|')
+                        .append(encode(title(choice))).append('|')
+                        .append(encode(description(choice))).append('|')
                         .append(defaults.contains(choice.id()) ? "1" : "0").append('\n');
             }
             Files.writeString(options, data, StandardCharsets.UTF_8);
@@ -276,6 +276,18 @@ public final class CheckboxMenu {
 
     private static boolean isWindows() {
         return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+    }
+
+    private String title(Choice choice) {
+        return choice.titleKey().startsWith("literal:")
+                ? choice.titleKey().substring("literal:".length())
+                : messages.get(choice.titleKey());
+    }
+
+    private String description(Choice choice) {
+        return choice.descriptionKey().startsWith("literal:")
+                ? choice.descriptionKey().substring("literal:".length())
+                : messages.get(choice.descriptionKey());
     }
 
     private static String encode(String value) {
