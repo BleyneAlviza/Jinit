@@ -264,6 +264,17 @@ public final class CheckboxMenu {
     }
 
     private int terminalWidth() {
+        if (!isWindows()) {
+            try {
+                String size = runCommand("stty size < /dev/tty");
+                if (size != null) {
+                    String[] dimensions = size.trim().split("\\s+");
+                    if (dimensions.length == 2) return Math.max(50, Integer.parseInt(dimensions[1]));
+                }
+            } catch (IOException | InterruptedException ignored) {
+                if (Thread.currentThread().isInterrupted()) Thread.currentThread().interrupt();
+            }
+        }
         String value = System.getenv("COLUMNS");
         if (value != null) {
             try { return Math.max(50, Integer.parseInt(value)); }
