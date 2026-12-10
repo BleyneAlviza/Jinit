@@ -245,9 +245,9 @@ final class ProjectConfigBuilder {
         if (options.containsKey("--components")) {
             selectedComponents = ProjectModuleCatalog.parseComponents(options.get("--components"));
         } else {
-            selectedComponents = new CheckboxMenu(Console.system(), msg).select(
+            selectedComponents = ProjectModuleCatalog.expandComponents(new CheckboxMenu(Console.system(), msg).select(
                     msg.get("prompt.components"), ProjectModuleCatalog.componentChoices(msg),
-                    Set.of("controller", "service", "repository", "dto", "entity"));
+                    Set.of("controller", "service", "repository", "dto", "entity")));
         }
         Set<String> selectedPackages;
         if (options.containsKey("--packages")) {
