@@ -116,7 +116,7 @@ O instalador remoto e jinit update procuram a última GitHub Release, validam o 
 - jinit-<versão>-source.zip;
 - SHA256SUMS.txt.
 
-**Estado da distribuição:** existe a pré-release `v1.0.0-rc.2` (validação manual pendente — ver `docs/RC_TESTING_LINUX.md`); a tag estável `v1.0.0` ainda não foi publicada. O repositório está privado, pelo que um professor ou tester externo precisa de acesso ao repositório até a visibilidade e a release serem preparadas. Não partilhes tokens em comandos públicos ou scripts.
+**Estado da distribuição:** o repositório é público. A pré-release `v1.0.0-rc.2` está publicada e verificada (assets e checksums conferidos); a tag `v1.0.0-rc.3` existe, mas a sua Release aguarda reexecução do workflow após resolução do billing da conta GitHub — descarrega releases apenas quando aparecerem na página de Releases. A tag estável `v1.0.0` ainda não foi publicada; validação manual pendente (`docs/RC_TESTING_LINUX.md`).
 
 Consulta docs/INSTALLATION.md para os comandos e condições de instalação remota. Não cries a tag v1.0.0 antes de a CI e os testes de geração de projectos estarem aprovados.
 

@@ -116,7 +116,7 @@ The remote installer and jinit update query the latest GitHub Release, verify SH
 - jinit-<version>-source.zip;
 - SHA256SUMS.txt.
 
-**Distribution status:** prerelease `v1.0.0-rc.2` exists (manual validation pending — see `docs/RC_TESTING_LINUX.md`); the stable `v1.0.0` tag has not been published yet. The repository is private, so an external teacher or tester needs repository access until visibility and the release are prepared. Never share tokens in public commands or scripts.
+**Distribution status:** the repository is public. Prerelease `v1.0.0-rc.2` is published and verified (assets and checksums checked); tag `v1.0.0-rc.3` exists, but its Release awaits a workflow rerun after the GitHub account billing block is resolved — only download releases that actually appear on the Releases page. The stable `v1.0.0` tag has not been published yet; manual validation is pending (`docs/RC_TESTING_LINUX.md`).
 
 See docs/INSTALLATION.md for remote installation commands and requirements. Do not create the v1.0.0 tag until CI and generated-project tests have been approved.
 

@@ -10,7 +10,7 @@
 
 ## CI multiplataforma
 
-Execução: [CI #48624471222](https://github.com/BleyneAlviza/Jinit/actions/runs/48647611816)
+Execução: [CI #48647611816](https://github.com/BleyneAlviza/Jinit/actions/runs/48647611816)
 
 | Sistema | JDK | Suite Maven | Self-test | Empacotamento e instalação |
 |---|---:|---:|---:|---|
@@ -68,7 +68,7 @@ Os artefactos estão associados à execução da CI e têm expiração indicada 
 
 ## Limitações e trabalho antes da release
 
-- O workflow `release.yml` ainda não foi executado por tag; não há release/tag 1.0.0 publicada.
+- O workflow `release.yml` já publicou a pré-release `v1.0.0-rc.2` (verificada). A tag `v1.0.0-rc.3` existe, mas a sua Release aguarda reexecução após resolução do billing da conta GitHub (run 48662668327, jobs nunca iniciaram). Não há release/tag estável `1.0.0` publicada.
 - A CI não executou `docker compose up`, nem integrou contentores PostgreSQL/Redis reais.
 - O teste integrado de todos os módulos compila e testa os contratos gerados, mas não substitui testes de fornecedores externos, protocolos completos ou cenários de produção.
 - MFA TOTP, WebAuthn, SSRF, password breach check e field encryption continuam a ter contratos/scaffolds e precisam das integrações descritas em SECURITY-SCOPE.md.
@@ -83,4 +83,4 @@ Os artefactos estão associados à execução da CI e têm expiração indicada 
 
 A branch `feat/1.0.0` passou a CI nas quatro combinações Linux/Windows e Java 21/25 e passou os três controlos automatizados de segurança mais geração SBOM. O projecto de integração com todos os módulos também foi gerado, compilado e testado com sucesso.
 
-**Estado correcto: candidata tecnicamente validada pela CI, em preparação como pré-release `v1.0.0-rc.2` (`v1.0.0-rc.1` superseded: falhou na suite de release, nenhuma release publicada); a release estável 1.0.0 só após validação manual Linux (proprietário) e Windows (professor).** A conclusão de produção depende das integrações externas e validações adicionais listadas acima.
+**Estado correcto: candidata tecnicamente validada pela CI; pré-release `v1.0.0-rc.2` publicada e verificada, `v1.0.0-rc.3` aguarda reexecução do workflow de release (billing); a release estável 1.0.0 só após validação manual Linux (proprietário) e Windows (professor).** A conclusão de produção depende das integrações externas e validações adicionais listadas acima.
