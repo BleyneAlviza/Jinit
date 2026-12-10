@@ -195,7 +195,7 @@ public final class CheckboxMenu {
                     if (index >= choices.size()) continue;
                     Choice choice = choices.get(index);
                     String mark = selected.contains(choice.id()) ? "x" : " ";
-                    String cell = "[" + mark + "] " + (index + 1) + ". " + messages.get(choice.titleKey())
+                    String cell = "[" + mark + "] " + (index + 1) + ". " + title(choice)
                             + " (" + choice.id() + ")";
                     if (cell.length() > cellWidth) cell = cell.substring(0, cellWidth - 1) + "…";
                     line.append(String.format("%-" + cellWidth + "s", cell));
@@ -242,7 +242,7 @@ public final class CheckboxMenu {
             }
             screen.append('\n');
         }
-        screen.append('\n').append(messages.get(choices.get(cursor).descriptionKey())).append('\n');
+        screen.append('\n').append(description(choices.get(cursor))).append('\n');
         screen.append(messages.get("menu.multiselect.hint")).append('\n');
         System.out.print(screen);
         System.out.flush();
