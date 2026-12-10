@@ -281,33 +281,57 @@ public final class Doctor {
     }
 
     private static Result redis(Path root, String manifest) {
+        return redis(root, manifest, key -> System.getenv(key));
+    }
+
+    /**
+     * Redis readiness check. The project is untrusted input: host/port may be
+     * read from its .env, but credentials are taken only from the process
+     * environment and are never sent merely because a project .env defines
+     * them. Passwords are never placed in argv, logs, results, or messages.
+     */
+    static Result redis(Path root, String manifest, java.util.function.Function<String, String> envLookup) {
         boolean required = "true".equals(manifestValue(manifest, "redis"));
         if (!required) return new Result(Status.INFO, "REDIS", "diag.redisNotRequired", "");
         Path env = root.resolve(".env");
         String host = setting(env, "REDIS_HOST", "127.0.0.1");
         int port = toInt(setting(env, "REDIS_PORT", "6379"), 6379);
-        String username = setting(env, "REDIS_USERNAME", "");
-        String password = setting(env, "REDIS_PASSWORD", "");
+        String username = envLookup.apply("REDIS_USERNAME");
+        String password = envLookup.apply("REDIS_PASSWORD");
+        username = username == null ? "" : username;
+        password = password == null ? "" : password;
+        boolean authenticated = !password.isBlank();
+        boolean projectDefinesPassword = !envValue(env, "REDIS_PASSWORD").isBlank();
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, port), 1_500);
             socket.setSoTimeout(1_500);
-            if (!password.isBlank()) {
+            if (authenticated) {
                 String[] auth = username.isBlank()
                         ? new String[] {"AUTH", password}
                         : new String[] {"AUTH", username, password};
                 sendRedisCommand(socket, auth);
                 String authResponse = readRedisLine(socket.getInputStream());
-                if (!authResponse.startsWith("+OK")) throw new IOException("Redis AUTH recusado.");
+                if (!authResponse.startsWith("+OK")) throw new RedisAuthException();
             }
             sendRedisCommand(socket, "PING");
             String response = readRedisLine(socket.getInputStream());
             if (!"+PONG".equals(response)) throw new IOException("Redis não respondeu PONG.");
+            if (!authenticated && projectDefinesPassword) {
+                return new Result(Status.WARNING, "REDIS", "diag.redisAuthSkipped", host + ":" + port);
+            }
             return new Result(Status.PASS, "REDIS", "diag.redisPong", host + ":" + port);
+        } catch (RedisAuthException ex) {
+            return new Result(Status.ERROR, "REDIS", "diag.redisAuthFailed", host + ":" + port);
         } catch (IOException ex) {
             boolean docker = "true".equals(manifestValue(manifest, "docker"));
             return new Result(Status.ERROR, "REDIS",
                     docker ? "diag.redisUnavailable" : "diag.redisUnavailableExternal", host + ":" + port);
         }
+    }
+
+    private static final class RedisAuthException extends IOException {
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
     }
 
     private static void sendRedisCommand(Socket socket, String... arguments) throws IOException {
@@ -443,7 +467,15 @@ public final class Doctor {
         if (!Files.isRegularFile(envFile)) return "";
         try {
             for (String line : Files.readAllLines(envFile, StandardCharsets.UTF_8)) {
-                if (line.startsWith(key + "=")) return line.substring(key.length() + 1).strip();
+                if (line.startsWith(key + "=")) {
+                    String value = line.substring(key.length() + 1).strip();
+                    if (value.length() >= 2
+                            && ((value.startsWith("\"") && value.endsWith("\""))
+                            || (value.startsWith("'") && value.endsWith("'")))) {
+                        value = value.substring(1, value.length() - 1);
+                    }
+                    return value;
+                }
             }
         } catch (IOException ignored) { }
         return "";
@@ -457,25 +489,14 @@ public final class Doctor {
     private record ProcessResult(String output, int exitCode, boolean timedOut) {}
 
     private static ProcessResult runResult(List<String> command) {
-        try {
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            java.util.concurrent.CompletableFuture<String> output = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
-                try (var stream = process.getInputStream()) {
-                    return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-                } catch (IOException ex) {
-                    return "";
-                }
-            });
-            if (!process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                process.waitFor(1, java.util.concurrent.TimeUnit.SECONDS);
-                return new ProcessResult(output.get(1, java.util.concurrent.TimeUnit.SECONDS).strip(), -1, true);
-            }
-            return new ProcessResult(output.get(1, java.util.concurrent.TimeUnit.SECONDS).strip(),
-                    process.exitValue(), false);
-        } catch (Exception ex) {
-            return new ProcessResult("", -1, false);
-        }
+        io.jinit.toolchain.ProcessRunner.Result result = io.jinit.toolchain.ProcessRunner.run(
+                command, java.time.Duration.ofSeconds(8), 256 * 1024);
+        String output = (result.stdout() + result.stderr()).strip();
+        boolean timedOut = result.status() == io.jinit.toolchain.ProcessRunner.Status.TIMEOUT;
+        int exitCode = result.status() == io.jinit.toolchain.ProcessRunner.Status.SUCCESS
+                || result.status() == io.jinit.toolchain.ProcessRunner.Status.NON_ZERO_EXIT
+                ? result.exitCode() : -1;
+        return new ProcessResult(output, exitCode, timedOut);
     }
 
     private static String run(List<String> command) {
