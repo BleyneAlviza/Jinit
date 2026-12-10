@@ -36,15 +36,17 @@ final class ProjectTemplates {
                 : "# Perfil docker: activo apenas com SPRING_PROFILES_ACTIVE=docker.\n"
                   + "# Nomes de serviço são usados dentro da rede do Compose, nunca \"localhost\".\n";
         StringBuilder yaml = new StringBuilder(header);
+        boolean springSectionStarted = false;
         if (c.database().equals("postgres")) {
             yaml.append("spring:\n  datasource:\n    url: ${DATABASE_URL:jdbc:postgresql://postgres:5432/app_db}\n");
+            springSectionStarted = true;
         } else if (c.database().equals("mysql")) {
             yaml.append("spring:\n  datasource:\n    url: ${DATABASE_URL:jdbc:mysql://mysql:3306/app_db}\n");
+            springSectionStarted = true;
         }
         if (c.usesRedis()) {
-            if (c.database().equals("postgres")) yaml.append("  data:\n");
-            else yaml.append("spring:\n  data:\n");
-            yaml.append("    redis:\n      host: ${REDIS_HOST:redis}\n      port: ${REDIS_PORT:6379}\n      password: ${REDIS_PASSWORD:}\n");
+            if (!springSectionStarted) yaml.append("spring:\n");
+            yaml.append("  data:\n    redis:\n      host: ${REDIS_HOST:redis}\n      port: ${REDIS_PORT:6379}\n      password: ${REDIS_PASSWORD:}\n");
         }
         return yaml.toString();
     }
