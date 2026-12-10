@@ -1,0 +1,382 @@
+package io.jinit.generator;
+
+import io.jinit.domain.ProjectConfig;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** Gera estruturas e contratos das funcionalidades opcionais seleccionadas. */
+public final class ProjectModuleGenerator {
+    private ProjectModuleGenerator() { }
+
+    public static void apply(ProjectConfig config, Path root) throws IOException {
+        String p = config.packageName();
+        boolean pt = config.projectLanguage().equalsIgnoreCase("pt");
+        for (String module : config.selectedModules()) {
+            write(root.resolve("docs/modules/" + module.toUpperCase(java.util.Locale.ROOT) + ".md"), moduleGuide(module, pt));
+            switch (module) {
+                case "payments" -> payments(p, root, pt);
+                case "webhooks" -> webhooks(p, root, pt);
+                case "idempotency" -> idempotency(p, root, pt);
+                case "notifications" -> notifications(p, root, pt);
+                case "audit" -> audit(p, root, pt);
+                case "secure-uploads" -> uploads(p, root, pt);
+                case "mfa-totp" -> mfa(p, root, pt);
+                case "ssrf-protection" -> ssrf(p, root, pt);
+                case "password-breach-check" -> breach(p, root, pt);
+                case "field-encryption" -> encryption(p, root, pt);
+                case "observability" -> { /* Actuator is already part of the mandatory dependency set. */ }
+                default -> throw new IllegalArgumentException("Unknown project module: " + module);
+            }
+        }
+    }
+
+    private static void payments(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.payments";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("domain/PaymentRequest.java"), """
+                package %s.domain;
+                import jakarta.validation.constraints.NotBlank;
+                import jakarta.validation.constraints.Pattern;
+                import jakarta.validation.constraints.Positive;
+                import jakarta.validation.constraints.Size;
+                import java.math.BigDecimal;
+
+                public record PaymentRequest(
+                    @NotBlank @Size(max = 100) String orderReference,
+                    @Positive BigDecimal amount,
+                    @NotBlank @Pattern(regexp = "^[A-Z]{3}$") String currency) { }
+                """.formatted(basePackage));
+        write(base.resolve("domain/PaymentResult.java"), """
+                package %s.domain;
+                import java.time.Instant;
+                /** PENDING is not proof that money was received. */
+                public record PaymentResult(String reference, String status, Instant createdAt) { }
+                """.formatted(basePackage));
+        write(base.resolve("application/PaymentGateway.java"), """
+                package %s.application;
+                import %s.domain.PaymentRequest;
+                import %s.domain.PaymentResult;
+                /** Provider port: implement an adapter for the chosen payment gateway. */
+                public interface PaymentGateway {
+                    PaymentResult %s(PaymentRequest request);
+                }
+                """.formatted(basePackage, basePackage, basePackage, pt ? "iniciarPagamento" : "initiatePayment"));
+        write(base.resolve("application/PaymentService.java"), """
+                package %s.application;
+                import %s.domain.PaymentRequest;
+                import %s.domain.PaymentResult;
+                import org.springframework.stereotype.Service;
+                @Service
+                public class PaymentService {
+                    private final PaymentGateway gateway;
+                    public PaymentService(PaymentGateway gateway) { this.gateway = gateway; }
+                    public PaymentResult %s(PaymentRequest request) {
+                        return gateway.%s(request);
+                    }
+                }
+                """.formatted(basePackage, basePackage, basePackage,
+                pt ? "criarPagamento" : "createPayment", pt ? "iniciarPagamento" : "initiatePayment"));
+        write(base.resolve("infrastructure/UnconfiguredPaymentGateway.java"), """
+                package %s.infrastructure;
+                import %s.application.PaymentGateway;
+                import %s.domain.PaymentRequest;
+                import %s.domain.PaymentResult;
+                import org.springframework.stereotype.Component;
+                /** Safe default: never reports a payment as successful without a provider integration. */
+                @Component
+                public class UnconfiguredPaymentGateway implements PaymentGateway {
+                    @Override public PaymentResult %s(PaymentRequest request) {
+                        throw new IllegalStateException("Configure a real payment provider adapter before accepting payments.");
+                    }
+                }
+                """.formatted(basePackage, basePackage, basePackage, basePackage, pt ? "iniciarPagamento" : "initiatePayment"));
+        write(base.resolve("api/PaymentController.java"), """
+                package %s.api;
+                import %s.application.PaymentService;
+                import %s.domain.PaymentRequest;
+                import %s.domain.PaymentResult;
+                import jakarta.validation.Valid;
+                import org.springframework.http.ResponseEntity;
+                import org.springframework.web.bind.annotation.PostMapping;
+                import org.springframework.web.bind.annotation.RequestBody;
+                import org.springframework.web.bind.annotation.RequestMapping;
+                import org.springframework.web.bind.annotation.RestController;
+                @RestController
+                @RequestMapping("/api/payments")
+                public class PaymentController {
+                    private final PaymentService service;
+                    public PaymentController(PaymentService service) { this.service = service; }
+                    @PostMapping
+                    public ResponseEntity<PaymentResult> %s(@Valid @RequestBody PaymentRequest request) {
+                        return ResponseEntity.accepted().body(service.%s(request));
+                    }
+                }
+                """.formatted(basePackage, basePackage, basePackage, basePackage,
+                pt ? "criar" : "create", pt ? "criarPagamento" : "createPayment"));
+    }
+
+    private static void webhooks(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.webhooks";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("WebhookSignatureVerifier.java"), """
+                package %s;
+                import java.nio.charset.StandardCharsets;
+                import java.security.MessageDigest;
+                import java.time.Instant;
+                import javax.crypto.Mac;
+                import javax.crypto.spec.SecretKeySpec;
+                import org.springframework.beans.factory.annotation.Value;
+                import org.springframework.stereotype.Component;
+
+                /** HMAC-SHA256 + timestamp tolerance. Match the exact signing format required by the provider. */
+                @Component
+                public class WebhookSignatureVerifier {
+                    private final String secret;
+                    public WebhookSignatureVerifier(@Value("${JINIT_WEBHOOK_SECRET:}") String secret) { this.secret = secret; }
+
+                    public boolean %s(String timestamp, String payload, String signature) {
+                        if (secret == null || secret.isBlank() || timestamp == null || payload == null || signature == null) return false;
+                        try {
+                            long seconds = Long.parseLong(timestamp);
+                            if (Math.abs(Instant.now().getEpochSecond() - seconds) > 300) return false;
+                            Mac mac = Mac.getInstance("HmacSHA256");
+                            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+                            byte[] expected = mac.doFinal((timestamp + "." + payload).getBytes(StandardCharsets.UTF_8));
+                            String supplied = signature.startsWith("sha256=") ? signature.substring(7) : signature;
+                            byte[] actual = java.util.HexFormat.of().parseHex(supplied);
+                            return MessageDigest.isEqual(expected, actual);
+                        } catch (Exception invalid) { return false; }
+                    }
+                }
+                """.formatted(basePackage, pt ? "verificar" : "verify"));
+        write(base.resolve("WebhookController.java"), """
+                package %s;
+                import org.springframework.http.HttpStatus;
+                import org.springframework.http.ResponseEntity;
+                import org.springframework.web.bind.annotation.PostMapping;
+                import org.springframework.web.bind.annotation.RequestBody;
+                import org.springframework.web.bind.annotation.RequestHeader;
+                import org.springframework.web.bind.annotation.RequestMapping;
+                import org.springframework.web.bind.annotation.RestController;
+
+                /** Validates authenticity only. Payment completion still requires provider reconciliation. */
+                @RestController
+                @RequestMapping("/api/webhooks")
+                public class WebhookController {
+                    private final WebhookSignatureVerifier verifier;
+                    public WebhookController(WebhookSignatureVerifier verifier) { this.verifier = verifier; }
+
+                    @PostMapping("/inbound")
+                    public ResponseEntity<Void> %s(
+                            @RequestHeader("X-Webhook-Timestamp") String timestamp,
+                            @RequestHeader("X-Webhook-Signature") String signature,
+                            @RequestBody String payload) {
+                        if (!verifier.%s(timestamp, payload, signature)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+                        // Persist the event idempotently and reconcile with the provider server-to-server.
+                        return ResponseEntity.accepted().build();
+                    }
+                }
+                """.formatted(basePackage, pt ? "receber" : "receive", pt ? "verificar" : "verify"));
+    }
+
+    private static void idempotency(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.idempotency";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("IdempotencyRecord.java"), """
+                package %s;
+                import jakarta.persistence.Column;
+                import jakarta.persistence.Entity;
+                import jakarta.persistence.Id;
+                import jakarta.persistence.Table;
+                import java.time.Instant;
+                @Entity
+                @Table(name = "jinit_idempotency_keys")
+                public class IdempotencyRecord {
+                    @Id @Column(name = "idempotency_key", nullable = false, length = 128)
+                    private String key;
+                    @Column(name = "created_at", nullable = false)
+                    private Instant createdAt = Instant.now();
+                    protected IdempotencyRecord() { }
+                    public IdempotencyRecord(String key) { this.key = key; }
+                    public String getKey() { return key; }
+                    public Instant getCreatedAt() { return createdAt; }
+                }
+                """.formatted(basePackage));
+        write(base.resolve("IdempotencyRecordRepository.java"), """
+                package %s;
+                import org.springframework.data.jpa.repository.JpaRepository;
+                /** Spring Data repository contracts remain in English. */
+                public interface IdempotencyRecordRepository extends JpaRepository<IdempotencyRecord, String> { }
+                """.formatted(basePackage));
+        write(base.resolve("IdempotencyService.java"), """
+                package %s;
+                import org.springframework.stereotype.Service;
+                import org.springframework.transaction.annotation.Transactional;
+                @Service
+                public class IdempotencyService {
+                    private final IdempotencyRecordRepository repository;
+                    public IdempotencyService(IdempotencyRecordRepository repository) { this.repository = repository; }
+                    @Transactional
+                    public boolean %s(String key) {
+                        if (key == null || key.isBlank() || key.length() > 128) return false;
+                        if (repository.existsById(key)) return false;
+                        repository.save(new IdempotencyRecord(key));
+                        return true;
+                    }
+                }
+                """.formatted(basePackage, pt ? "reservar" : "reserve"));
+    }
+
+    private static void notifications(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.notifications";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("NotificationChannel.java"), """
+                package %s;
+                public interface NotificationChannel { void %s(String destination, String message); }
+                """.formatted(basePackage, pt ? "enviar" : "send"));
+        write(base.resolve("LoggingNotificationChannel.java"), """
+                package %s;
+                import org.slf4j.Logger;
+                import org.slf4j.LoggerFactory;
+                import org.springframework.stereotype.Component;
+                /** Development adapter. It never logs message content or credentials. */
+                @Component
+                public class LoggingNotificationChannel implements NotificationChannel {
+                    private static final Logger log = LoggerFactory.getLogger(LoggingNotificationChannel.class);
+                    @Override public void %s(String destination, String message) {
+                        log.info("Notification accepted by development adapter");
+                    }
+                }
+                """.formatted(basePackage, pt ? "enviar" : "send"));
+        write(base.resolve("NotificationService.java"), """
+                package %s;
+                import org.springframework.stereotype.Service;
+                @Service
+                public class NotificationService {
+                    private final NotificationChannel channel;
+                    public NotificationService(NotificationChannel channel) { this.channel = channel; }
+                    public void %s(String destination, String message) { channel.%s(destination, message); }
+                }
+                """.formatted(basePackage, pt ? "notificar" : "notify", pt ? "enviar" : "send"));
+    }
+
+    private static void audit(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.audit";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("AuditTrail.java"), """
+                package %s;
+                public interface AuditTrail { void %s(String action, String subjectId); }
+                """.formatted(basePackage, pt ? "registar" : "record"));
+        write(base.resolve("Slf4jAuditTrail.java"), """
+                package %s;
+                import org.slf4j.Logger;
+                import org.slf4j.LoggerFactory;
+                import org.springframework.stereotype.Component;
+                /** Never pass passwords, tokens, payment credentials or raw personal data to this audit adapter. */
+                @Component
+                public class Slf4jAuditTrail implements AuditTrail {
+                    private static final Logger log = LoggerFactory.getLogger(Slf4jAuditTrail.class);
+                    @Override public void %s(String action, String subjectId) {
+                        log.info("audit action={} subjectId={}", action, subjectId);
+                    }
+                }
+                """.formatted(basePackage, pt ? "registar" : "record"));
+    }
+
+    private static void uploads(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.uploads";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("UploadScanner.java"), """
+                package %s;
+                public interface UploadScanner { boolean %s(byte[] content); }
+                """.formatted(basePackage, pt ? "analisar" : "scan"));
+        write(base.resolve("UploadPolicy.java"), """
+                package %s;
+                public final class UploadPolicy {
+                    public static final long MAX_UPLOAD_BYTES = 10L * 1024 * 1024;
+                    private UploadPolicy() { }
+                    public static void %s(long size) {
+                        if (size < 1 || size > MAX_UPLOAD_BYTES) throw new IllegalArgumentException("Upload size rejected");
+                    }
+                }
+                """.formatted(basePackage, pt ? "validarTamanho" : "validateSize"));
+    }
+
+    private static void mfa(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.mfa";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("TotpProvider.java"), """
+                package %s;
+                /** Implement RFC 6238 provisioning, replay prevention and recovery codes before enabling MFA. */
+                public interface TotpProvider { boolean %s(String subjectId, String oneTimeCode); }
+                """.formatted(basePackage, pt ? "verificarCodigo" : "verifyCode"));
+    }
+
+    private static void ssrf(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.outbound";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("OutboundHostPolicy.java"), """
+                package %s;
+                import java.net.URI;
+                import java.util.Set;
+                /** Exact hostname allowlist only; add DNS/IP-range pinning and redirect validation before production use. */
+                public final class OutboundHostPolicy {
+                    private final Set<String> allowedHosts;
+                    public OutboundHostPolicy(Set<String> allowedHosts) { this.allowedHosts = Set.copyOf(allowedHosts); }
+                    public boolean %s(URI uri) {
+                        if (uri == null || uri.getHost() == null || !"https".equalsIgnoreCase(uri.getScheme())) return false;
+                        return allowedHosts.contains(uri.getHost().toLowerCase(java.util.Locale.ROOT));
+                    }
+                }
+                """.formatted(basePackage, pt ? "permitirDestino" : "isAllowed"));
+    }
+
+    private static void breach(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.password";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("PasswordBreachChecker.java"), """
+                package %s;
+                /** Integrate a vetted breach-check provider; never send or log plaintext passwords. */
+                public interface PasswordBreachChecker { boolean %s(char[] password); }
+                """.formatted(basePackage, pt ? "foiExposta" : "isCompromised"));
+    }
+
+    private static void encryption(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.encryption";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("FieldEncryptionProvider.java"), """
+                package %s;
+                /** Back this contract with authenticated encryption and a KMS/Vault-managed envelope key. */
+                public interface FieldEncryptionProvider {
+                    byte[] %s(byte[] plaintext);
+                    byte[] %s(byte[] ciphertext);
+                }
+                """.formatted(basePackage, pt ? "cifrar" : "encrypt", pt ? "decifrar" : "decrypt"));
+    }
+
+    private static String moduleGuide(String module, boolean pt) {
+        String common = pt
+                ? "Este módulo é um ponto de partida. Revê o contrato, adiciona testes de integração e configura o fornecedor antes de o utilizar em produção. O scaffold não é uma certificação de segurança."
+                : "This module is a starting point. Review the contract, add integration tests and configure the provider before production use. A scaffold is not a security certification.";
+        String detail = switch (module) {
+            case "payments" -> pt ? "O gateway predefinido falha de forma segura. Não marca pagamentos como concluídos. Implementa integração server-to-server, reconciliação e confirmação assinada do fornecedor." : "The default gateway fails safely and never marks payments as complete. Implement server-to-server integration, reconciliation and signed provider confirmation.";
+            case "webhooks" -> pt ? "O exemplo usa HMAC-SHA256 sobre timestamp.payload e tolerância de cinco minutos. Confirma o formato exacto do fornecedor, guarda eventos de forma idempotente e protege contra replay." : "The example uses HMAC-SHA256 over timestamp.payload with a five-minute tolerance. Match the provider's exact signing format, persist events idempotently and prevent replay.";
+            case "secure-uploads" -> pt ? "O limite de tamanho é apenas um controlo inicial. Acrescenta detecção MIME pelo conteúdo, armazenamento fora do webroot, nomes aleatórios e antivírus." : "The size limit is an initial control only. Add content-based MIME detection, storage outside the webroot, random names and antivirus.";
+            case "ssrf-protection" -> pt ? "A allowlist não bloqueia DNS rebinding, IPs privados ou redirects. Resolve e valida todos os IPs, fixa o destino e revalida cada redirect." : "The allowlist does not stop DNS rebinding, private IPs or redirects. Resolve and validate all IPs, pin the destination and revalidate each redirect.";
+            case "mfa-totp" -> pt ? "O contrato não implementa TOTP. Acrescenta provisionamento seguro, janela anti-replay, recovery codes e enforcement em operações sensíveis." : "The contract does not implement TOTP. Add secure provisioning, replay protection, recovery codes and enforcement for sensitive actions.";
+            case "field-encryption" -> pt ? "Não guardes a chave no código ou em application.yml. Usa envelope encryption, KMS/Vault, rotação e versionamento." : "Do not store keys in code or application.yml. Use envelope encryption, KMS/Vault, rotation and key versioning.";
+            case "password-breach-check" -> pt ? "Liga um fornecedor com modelo de privacidade adequado; nunca transmitas a password em texto claro sem um protocolo seguro." : "Connect a provider with an appropriate privacy model; never transmit plaintext passwords without a privacy-preserving protocol.";
+            case "idempotency" -> pt ? "A reserva simples precisa de operação atómica/constraint única e política de expiração antes de ser usada em pagamentos." : "The simple reservation needs an atomic operation/unique constraint and expiry policy before it is used for payments.";
+            case "notifications" -> pt ? "O adapter actual apenas confirma a chamada sem conteúdo. Substitui-o por email/SMS/WhatsApp e aplica retry, quotas e redacção." : "The current adapter only acknowledges the call without content. Replace it with email/SMS/WhatsApp and add retries, quotas and redaction.";
+            case "audit" -> pt ? "O adapter usa logs estruturados. Envia-os para armazenamento centralizado e imutável e define alertas e retenção." : "The adapter uses structured logs. Forward them to centralized immutable storage and define alerts and retention.";
+            default -> pt ? "Actuator já faz parte das dependências base. Configura métricas, health probes, dashboards, alertas e controlo de acesso." : "Actuator is already part of the base dependencies. Configure metrics, health probes, dashboards, alerts and access control.";
+        };
+        return "# " + module + "\n\n" + detail + "\n\n" + common + "\n";
+    }
+
+    private static void write(Path file, String content) throws IOException {
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content.stripLeading());
+    }
+}
