@@ -44,15 +44,15 @@ O instalador coloca o launcher em `~/.local/bin/jinit` e o JAR em `~/.local/lib/
 
 | Artefacto | Conteúdo |
 |---|---|
-| `jinit-0.5.2-SNAPSHOT-linux.tar.gz` | Launcher `jinit`, JAR e runtime Java incluído para Linux |
-| `jinit-0.5.2-SNAPSHOT-source.zip` | Código-fonte, scripts, testes e documentação |
+| `jinit-0.6.0-SNAPSHOT-linux.tar.gz` | Launcher `jinit`, JAR e runtime Java incluído para Linux |
+| `jinit-0.6.0-SNAPSHOT-source.zip` | Código-fonte, scripts, testes e documentação |
 
 O tarball `jpackage` inclui o runtime da plataforma/arquitectura onde foi construído. Não é um binário universal para Windows/macOS nem um pacote Android.
 
 ### Executar a distribuição Linux
 
 ```bash
-tar -xzf jinit-0.5.2-SNAPSHOT-linux.tar.gz
+tar -xzf jinit-0.6.0-SNAPSHOT-linux.tar.gz
 ./jinit/bin/jinit --version
 ./jinit/bin/jinit --help
 ./jinit/bin/jinit self-test
@@ -63,7 +63,7 @@ O launcher extraído já tem permissão de execução. Se um processo de transfe
 ### Compilar a partir do pacote de código-fonte
 
 ```bash
-unzip jinit-0.5.2-SNAPSHOT-source.zip -d jinit-source
+unzip jinit-0.6.0-SNAPSHOT-source.zip -d jinit-source
 cd jinit-source
 ./scripts/build.sh
 ./scripts/test.sh

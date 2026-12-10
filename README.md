@@ -1,6 +1,6 @@
 # jinit — Inicializador seguro de projectos Spring Boot
 
-**Versão 0.5.2-SNAPSHOT** — CLI Java que consulta o Spring Initializr e gera projectos Spring Boot com arquitectura, segurança, base de dados e Docker configuráveis.
+**Versão 0.6.0-SNAPSHOT** — CLI Java que consulta o Spring Initializr e gera projectos Spring Boot com arquitectura, segurança, base de dados e Docker configuráveis.
 
 Princípio: **Seguro por omissão. Configurável por desenho. Fácil de entender.**
 
@@ -16,7 +16,7 @@ Princípio: **Seguro por omissão. Configurável por desenho. Fácil de entender
 | Arquitecturas | Layered, Hexagonal, Clean e Modular |
 | Perfis de segurança | Development, Standard, Strict e Custom |
 | Base de dados | PostgreSQL, H2 e nenhuma |
-| Docker | Compose, Dockerfile, `.dockerignore`, `.env.example` e perfil Docker |
+| Docker | Compose, Dockerfile com Java alinhado, `.dockerignore`, `.env.example` e perfil Docker |
 | Autenticação | Registo, login, JWT, refresh-token rotativo, logout e RBAC básico |
 | Diagnóstico e arranque | `doctor`, `doctor --fix`, `verify`, `start` e `self-test` |
 | Instalação | Launcher Linux com runtime incluído, instalação no PATH e pacote de código-fonte |
@@ -97,7 +97,7 @@ jinit start ./api --dry-run
 jinit start ./api --yes
 ```
 
-`doctor` verifica o JDK, `mvnw`, permissões dos scripts, `.env`, coerência do manifesto, perfil de segurança, Docker/Redis/PostgreSQL e portas. `doctor --fix` aplica apenas reparações seguras: torna scripts conhecidos executáveis e repõe `.env` com permissões `600`; não segue symlinks nem altera ficheiros fora do projecto.
+`doctor` verifica o JDK, `mvnw`, permissões dos scripts, `.env`, coerência do manifesto, perfil de segurança, CLI/daemon/Compose Docker, Redis/PostgreSQL e portas. `doctor --fix` aplica apenas reparações seguras: torna scripts conhecidos executáveis e repõe `.env` com permissões `600`; não segue symlinks nem altera ficheiros fora do projecto.
 
 `start` valida o projecto, cria `.env` com consentimento, arranca `docker compose up -d` quando os serviços são necessários e só depois executa `./mvnw spring-boot:run`. Usa `--dry-run` para ver o plano sem alterar nada e `--no-docker` quando os serviços externos já estiverem disponíveis.
 
@@ -112,14 +112,14 @@ O JInit torna `mvnw` executável quando extrai o Starter ZIP. Se copiares o proj
 
 O empacotamento produz exactamente dois artefactos em `dist/`:
 
-- `jinit-0.5.2-SNAPSHOT-linux.tar.gz` — launcher com runtime Java incluído para Linux;
-- `jinit-0.5.2-SNAPSHOT-source.zip` — código-fonte completo, scripts e documentação.
+- `jinit-0.6.0-SNAPSHOT-linux.tar.gz` — launcher com runtime Java incluído para Linux;
+- `jinit-0.6.0-SNAPSHOT-source.zip` — código-fonte completo, scripts e documentação.
 
 ```bash
-tar -xzf jinit-0.5.2-SNAPSHOT-linux.tar.gz
+tar -xzf jinit-0.6.0-SNAPSHOT-linux.tar.gz
 ./jinit/bin/jinit --version
 
-unzip jinit-0.5.2-SNAPSHOT-source.zip -d jinit-source
+unzip jinit-0.6.0-SNAPSHOT-source.zip -d jinit-source
 cd jinit-source
 ./scripts/build.sh
 ./scripts/package.sh
@@ -129,16 +129,24 @@ O script de empacotamento verifica a extracção dos dois arquivos, a permissão
 
 ## Estado de validação
 
-- CI 0.5.2: **104 testes JUnit, 0 falhas, 0 erros e 0 ignorados** em cada runtime Temurin JDK 21.0.13 e JDK 25.0.5 ([execução #61](https://github.com/BleyneAlviza/Jinit/actions/runs/48142213631)).
-- Self-test offline: **63 verificações passaram em cada JDK**; o JInit continua compilado com `javac --release 21`.
-- Empacotamento: `scripts/package.sh` passou nos dois JDKs, criou o tarball Linux com runtime incluído e o ZIP de código-fonte, e verificou a extracção, permissões, launcher e ausência de `.env`.
-- Evidência histórica de aplicações geradas em 0.5.0: `auth-demo` (layered) e `auth-hex` (hexagonal), Java 21, Spring Boot 4.2.0, H2 e JWT/BCrypt: **20 testes em cada, 40 no total, 0 falhas**. Estes testes não foram reexecutados na CI 0.5.2.
-- Defeitos reproduzidos e corrigidos: JWT inválido devolvia HTTP 500 em vez de 401; registo duplicado devolvia HTTP 500 em vez de 409.
-- Docker/PostgreSQL/Redis/Testcontainers e instalação real via SDKMAN não foram executados neste ambiente e permanecem não validados. Consulta `docs/TEST_REPORT.md` para a lista completa de bloqueios.
+Validação local de 0.6.0-SNAPSHOT, executada nesta branch sem push:
+
+- CLI JInit: **108 testes JUnit, 0 falhas, 0 erros e 0 ignorados** em JDK 21.0.13.1 e Zulu JDK 25.0.1; `BUILD SUCCESS` nos dois runtimes.
+- Self-test offline: **63 verificações passaram** em JDK 21 e JDK 25; o JInit continua compilado com `--release 21`.
+- Arquitecturas Java 21 (sem autenticação, H2): Layered, Hexagonal, Clean e Modular, **7 testes em cada (28 no total)**; as quatro compilaram, arrancaram, responderam 200 em `/actuator/health` e encerraram graciosamente.
+- Java 17: as quatro arquitecturas passaram `./mvnw clean verify` com **7 testes cada (28)**, usando OpenJDK 17.0.21.1.
+- Java 25 + Docker/PostgreSQL/Redis/JWT: as quatro arquitecturas passaram `clean verify` com **21 testes cada (84)**, usando Zulu JDK 25.0.1. Os contentores não foram iniciados.
+- Autenticação Java 21: as quatro arquitecturas passaram **21 testes cada (84)**; as quatro arrancaram e responderam a registo, login, `/api/auth/me` e refresh com 200, e `/api/admin/ping` com 403 para `ROLE_USER`.
+- Docker: quatro `compose.yaml` analisados estaticamente (YAML, serviços, healthchecks, portas loopback, volumes e segredos obrigatórios); os Dockerfiles usam `ARG JAVA_VERSION` igual ao projecto. `jinit doctor` confirmou Docker **29.1.3** e Docker Compose **v5.5.1**, com daemon acessível. As imagens Maven/Temurin 17, 21 e 25 existem no Docker Hub.
+- Empacotamento: `scripts/package.sh` produz os dois artefactos `jinit-0.6.0-SNAPSHOT-*`; o resultado final está em `docs/TEST_REPORT.md`.
+
+Não executado / bloqueado: `docker compose up`, criação de contentores, ligação real a PostgreSQL/Redis, `docker compose config` pela CLI (o harness bloqueia comandos Docker directos; a configuração foi validada com parser YAML) e SDKMAN real. Java 27 não foi compilado; a geração Docker para Java 27 é recusada porque ainda não existe a imagem Maven oficial correspondente.
+
+Histórico: a CI de 0.5.2 ([run #61](https://github.com/BleyneAlviza/Jinit/actions/runs/48142213631)) passou **104 testes** em JDK 21 e 25. Essa execução não cobre a 0.6.0, que ainda não foi empurrada.
 
 ## Segurança
 
-Nunca partilhes nem comites `.env`. Usa `.env.example` como modelo e executa `./scripts/bootstrap-env.sh` para criar segredos locais. Para projectos com perfil Standard/Strict e rate limit Redis, Redis tem de estar acessível; se Docker não for gerado, configura um Redis externo.
+Nunca partilhes nem comites `.env`. Usa `.env.example` como modelo e executa `./scripts/bootstrap-env.sh` para criar segredos locais. Para projectos com perfil Standard/Strict e rate limit Redis, Redis tem de estar acessível; se Docker não for gerado, configura um Redis externo. `docker compose up -d` inicia apenas os serviços de apoio; a aplicação no host usa `localhost`, enquanto `SPRING_PROFILES_ACTIVE=docker` só deve ser usado dentro da rede do Compose.
 
 H2 em memória é adequado para desenvolvimento/testes: os dados desaparecem quando a aplicação pára. Não o trates como armazenamento de produção.
 

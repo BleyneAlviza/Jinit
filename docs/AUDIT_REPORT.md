@@ -1,4 +1,13 @@
-# Auditoria — JInit 0.5.1-SNAPSHOT
+# Auditoria — JInit (histórico 0.5.1 e actualização 0.6.0)
+
+## Actualização 0.6.0
+
+- Hexagonal e Clean passaram a isolar modelos de domínio, portas de saída e adaptadores de persistência; o teste estrutural gerado impede imports de JPA/Spring no domínio e da infraestrutura na aplicação.
+- O Dockerfile passou a usar `ARG JAVA_VERSION` e imagens compatíveis com Java 17/21/25; Docker com Java 27 é recusado até existir a imagem Maven oficial.
+- O guia Docker deixou de mandar a aplicação no host usar o perfil `docker`, que depende dos nomes internos `postgres`/`redis`.
+- `doctor` valida Docker CLI, daemon e plugin Compose; a mensagem inglesa de compatibilidade do `javac` foi corrigida para não deixar `{0}` por substituir.
+- Validação local: 108 testes JUnit em JDK 21 e 25, 63 verificações de self-test, 224 testes em aplicações geradas e quatro Compose/Dockerfiles validados estaticamente.
+- Contentores, PostgreSQL/Redis reais, build de imagens Docker e SDKMAN continuam não executados. A branch `feat/0.6.0` não foi empurrada; não há CI remota desta versão.
 
 ## Escopo desta revisão
 
@@ -45,8 +54,8 @@ Esta revisão consolida a estabilização de 0.5.1, mantendo as correcções de 
 
 ## Limitações conhecidas
 
-- A pipeline CI compila e testa a CLI; não substitui integração real em Docker/PostgreSQL/Redis/Testcontainers, que continua por validar. A checagem PostgreSQL em `doctor` testa apenas a porta TCP.
-- Apenas os perfis layered/H2/JWT/BCrypt e hexagonal/H2/JWT/BCrypt foram compilados como aplicações geradas. Clean e Modular têm cobertura de geração, mas continuam sem validação end-to-end completa.
+- A validação de 0.6.0 é local; a branch não foi empurrada e não substitui integração real em Docker/PostgreSQL/Redis/Testcontainers. A checagem PostgreSQL em `doctor` testa apenas a porta TCP.
+- As quatro arquitecturas foram compiladas nas matrizes Java 17, 21 e 25; Layered, Hexagonal, Clean e Modular arrancaram em Java 21 (com e sem JWT). A execução dentro de contentores Docker não foi feita.
 - `jinit java install`/`pin` não foram exercitados com SDKMAN real.
 - Access tokens já emitidos continuam válidos até expirarem; não existe denylist de access tokens.
 - H2 em memória é apenas para desenvolvimento/testes.
@@ -56,4 +65,4 @@ Esta revisão consolida a estabilização de 0.5.1, mantendo as correcções de 
 
 ## Estado
 
-A CI de 0.5.1 foi aprovada no [run #48](https://github.com/BleyneAlviza/Jinit/actions/runs/47771452933): 101 testes JUnit sem falhas/erros/ignorados e 63 verificações offline passaram em JDK 21. O histórico local de 0.5.0 registou 95 testes JUnit e 40 testes em duas aplicações Spring Boot geradas (layered e hexagonal). Docker/PostgreSQL/Redis reais, SDKMAN, validação end-to-end Clean/Modular, SAST/DAST e revisão de segurança independente permanecem fora da cobertura desta CI. O projecto continua a ser uma versão de desenvolvimento; não é certificação de segurança nem aprovação para produção. Consulta `TEST_REPORT.md` para evidência e limitações.
+A CI histórica de 0.5.2 ([run #61](https://github.com/BleyneAlviza/Jinit/actions/runs/48142213631)) passou 104 testes JUnit em JDK 21 e 25, mas não cobre a 0.6.0. A validação local de 0.6.0 registou 108 testes JUnit, 63 verificações offline e 224 testes em aplicações geradas; as quatro arquitecturas arrancaram em Java 21. Docker/PostgreSQL/Redis reais, build/run de contentores, SDKMAN, Java 27, SAST/DAST e revisão de segurança independente permanecem fora da cobertura. O projecto continua a ser uma versão de desenvolvimento; não é certificação de segurança nem aprovação para produção. Consulta `TEST_REPORT.md` para evidência e limitações.

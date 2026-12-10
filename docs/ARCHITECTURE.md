@@ -34,3 +34,21 @@ O código da CLI foi separado por responsabilidade para manter os pontos de entr
 2. Cada nova família de templates deve ter classe própria, sem aumentar JInit ou AuthenticationGenerator.
 3. Ao mover um método, preservar nomes/contratos usados por testes até ser seguro alterar os consumidores.
 4. Mudanças no gerador devem manter testes de estrutura e, sempre que possível, testar também um projecto Spring Boot gerado de ponta a ponta.
+
+## Docker e versões Java
+
+O `Dockerfile` gerado usa `ARG JAVA_VERSION` com a versão escolhida para o projecto. O estágio de build usa `maven:3.9-eclipse-temurin-${JAVA_VERSION}` e o runtime usa `eclipse-temurin:${JAVA_VERSION}-jre`; a aplicação corre com o utilizador `app`, sem privilégios. As imagens oficiais estão disponíveis para Java 17, 21 e 25. Java 27 é recusado para geração Docker enquanto a imagem Maven correspondente não existir.
+
+O `compose.yaml` gerado disponibiliza apenas serviços de apoio (PostgreSQL e Redis, quando necessários), com healthchecks, volumes e portas publicadas em loopback. A aplicação pode correr no host, usando o perfil predefinido e `localhost`, ou dentro da rede Compose, com `SPRING_PROFILES_ACTIVE=docker` e os nomes de serviço `postgres`/`redis`. O guia Docker gerado mantém estes dois modos separados.
+
+## Validação da versão 0.6.0
+
+A matriz local validou:
+
+- as quatro arquitecturas em Java 21, com H2 e sem autenticação: 7 testes cada, arranque e health HTTP;
+- as quatro arquitecturas em Java 21 com JWT/BCrypt: 21 testes cada, fluxo de registo/login/refresh/me e RBAC;
+- as quatro arquitecturas em Java 17: 7 testes cada;
+- as quatro arquitecturas em Java 25 com configuração Docker/PostgreSQL/Redis/JWT: 21 testes cada;
+- ficheiros Compose e Dockerfiles dos quatro projectos, estaticamente.
+
+Os contentores não foram iniciados; a ligação real a PostgreSQL/Redis e o build das imagens Docker continuam fora da cobertura. Ver `TEST_REPORT.md`.

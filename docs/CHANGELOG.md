@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.6.0-SNAPSHOT — fronteiras de arquitectura e validação Docker
+
+### Arquitectura e autenticação
+
+- Hexagonal e Clean passam a usar modelos de domínio puros para `AppUser` e `RefreshToken`, sem anotações JPA/Spring.
+- As portas de saída `UserRepository` e `RefreshTokenRepository` vivem em `application.port.out`; entidades JPA, repositórios Spring Data e adaptadores ficam na infraestrutura.
+- O teste estrutural gerado verifica que o domínio não importa JPA/Spring e que a aplicação não importa a infraestrutura. Layered e Modular mantêm os modelos JPA nos respectivos módulos.
+- As quatro arquitecturas foram compiladas e arrancadas em Java 21, com 7 testes cada; as quatro variantes com JWT foram compiladas e arrancadas com 21 testes cada.
+
+### Docker e toolchain
+
+- O Dockerfile usa `ARG JAVA_VERSION` e imagens `maven:3.9-eclipse-temurin-${JAVA_VERSION}` / `eclipse-temurin:${JAVA_VERSION}-jre`, em vez de fixar Java 21.
+- A geração Docker para Java 27 é recusada enquanto não existir a imagem Maven oficial correspondente.
+- O guia Docker separa a execução no host (portas publicadas em `localhost`, perfil predefinido) da execução dentro da rede Compose (`SPRING_PROFILES_ACTIVE=docker`, nomes `postgres`/`redis`).
+- `doctor` valida o plugin Docker Compose depois do daemon e apresenta a versão detectada.
+- As imagens Maven/Temurin 17, 21 e 25 foram confirmadas no Docker Hub; a configuração Compose foi validada estaticamente. Nenhum contentor foi iniciado.
+
+### Diagnóstico e i18n
+
+- Corrigida a precedência de credenciais Redis explicitamente vazias no `.env`.
+- Corrigida a mensagem inglesa de compatibilidade do `javac`, cujo apóstrofo impedia a substituição de `{0}` pelo `MessageFormat`.
+- Adicionada regressão de localização para impedir placeholders `{0}` em mensagens formatadas.
+
+### Validação desta versão
+
+- Suite JInit: **108 testes, 0 falhas, 0 erros, 0 ignorados** em JDK 21.0.13.1 e Zulu JDK 25.0.1.
+- Self-test offline: **63 verificações** em ambos os runtimes.
+- Aplicações geradas: Java 21 baseline **4 × 7 = 28 testes**; Java 17 **4 × 7 = 28**; Java 25 Docker/JWT **4 × 21 = 84**; autenticação Java 21 **4 × 21 = 84**.
+- Empacotamento Linux e ZIP de código-fonte executado nesta versão; ver `TEST_REPORT.md` para contagens, tamanhos, hashes e bloqueios.
+
+### Limitações
+
+- `docker compose up`, criação de contentores, PostgreSQL/Redis reais e `docker compose config` pela CLI não foram executados neste ambiente.
+- Java 27 não foi compilado; Java 27 com Docker é recusado.
+- SDKMAN real não foi exercitado.
+- A validação é local; a branch `feat/0.6.0` não foi empurrada nem validada por CI remota.
+
 ## 0.5.2-SNAPSHOT — compatibilidade de toolchain e instalação
 
 ### Diagnóstico Java
