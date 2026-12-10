@@ -308,15 +308,35 @@ public final class CheckboxMenu {
     }
 
     private static String runCommand(String command) throws IOException, InterruptedException {
-        Process process = new ProcessBuilder("sh", "-c", command).start();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-        if (!process.waitFor(2, TimeUnit.SECONDS) || process.exitValue() != 0) return null;
-        return output;
+        io.jinit.toolchain.ProcessRunner.Result result = io.jinit.toolchain.ProcessRunner.run(
+                List.of("sh", "-c", command), java.time.Duration.ofSeconds(2), 64 * 1024);
+        if (result.status() == io.jinit.toolchain.ProcessRunner.Status.INTERRUPTED) {
+            throw new InterruptedException("Interrupted while running terminal sizing command");
+        }
+        if (result.status() != io.jinit.toolchain.ProcessRunner.Status.SUCCESS) return null;
+        return result.stdout().strip();
     }
 
     private static void runTerminalCommand(String command) throws IOException, InterruptedException {
         Process process = new ProcessBuilder("sh", "-c", command).inheritIO().start();
-        if (!process.waitFor(2, TimeUnit.SECONDS) || process.exitValue() != 0) {
+        boolean finished;
+        try {
+            finished = process.waitFor(2, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            process.destroyForcibly();
+            throw ex;
+        }
+        if (!finished) {
+            process.destroy();
+            try {
+                if (!process.waitFor(1, TimeUnit.SECONDS)) process.destroyForcibly();
+            } catch (InterruptedException ex) {
+                process.destroyForcibly();
+                throw ex;
+            }
+            throw new UnsupportedOperationException("Unable to change terminal mode");
+        }
+        if (process.exitValue() != 0) {
             throw new UnsupportedOperationException("Unable to change terminal mode");
         }
     }
