@@ -33,6 +33,8 @@ jobs:
           cache: maven
       - name: Run Maven test suite
         run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Validate Bash installer and updater syntax
+        run: bash -n scripts/install.sh scripts/uninstall.sh scripts/update.sh scripts/install-remote.sh
       - name: Compile standalone CLI and run offline self-test
         run: bash scripts/build.sh
       - name: Package Linux distribution and verify bundled runtime
@@ -85,6 +87,15 @@ jobs:
           cache: maven
       - name: Run Maven test suite
         run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Validate PowerShell installer and updater syntax
+        shell: pwsh
+        run: |
+          $parseFiles = @("scripts/install.ps1", "scripts/uninstall.ps1", "scripts/package-windows.ps1", "scripts/update.ps1", "scripts/install-remote.ps1")
+          foreach ($file in $parseFiles) {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { throw "$file has PowerShell syntax errors: $($errors -join '; ')" }
+          }
       - name: Build standalone CLI and run offline self-test
         shell: pwsh
         run: ./scripts/build.ps1
