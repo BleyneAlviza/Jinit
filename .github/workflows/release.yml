@@ -26,16 +26,32 @@ jobs:
           cache: maven
       - name: Run Maven test suite
         run: mvn --batch-mode --no-transfer-progress clean verify
-      - name: Build and package Linux distribution
+      - name: Build, package and smoke-test Linux app image
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
+          bash -n scripts/install.sh scripts/uninstall.sh scripts/update.sh scripts/install-remote.sh
           bash scripts/build.sh
           bash scripts/package.sh
+          export HOME="$RUNNER_TEMP/jinit-home"
+          bash scripts/install.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          jinit --version
+          bash scripts/uninstall.sh
+          hash -r
+          test ! -e "$HOME/.local/bin/jinit"
+          test ! -e "$HOME/.local/lib/jinit"
+          ! command -v jinit >/dev/null 2>&1
       - name: Build and package Windows distribution
         if: matrix.os == 'windows-latest'
         shell: pwsh
         run: |
+          $parseFiles = @("scripts/install.ps1", "scripts/uninstall.ps1", "scripts/package-windows.ps1", "scripts/update.ps1", "scripts/install-remote.ps1")
+          foreach ($file in $parseFiles) {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { throw "$file has PowerShell syntax errors: $($errors -join '; ')" }
+          }
           ./scripts/build.ps1
           ./scripts/package-windows.ps1
           ./scripts/install.ps1 -NoBuild
