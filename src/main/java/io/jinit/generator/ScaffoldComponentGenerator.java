@@ -73,7 +73,9 @@ public final class ScaffoldComponentGenerator {
                 case "repository" -> repository(targetPackage, pt);
                 case "entity" -> entity(targetPackage, pt);
                 case "dto" -> dto(targetPackage, pt);
-                case "mapper" -> mapper(targetPackage, pt);
+                case "mapper" -> mapper(targetPackage,
+                        basePackage + "." + locations(config).get("entity").folder().replace('/', '.'),
+                        basePackage + "." + locations(config).get("dto").folder().replace('/', '.'), pt);
                 case "exception" -> exception(targetPackage);
                 case "configuration" -> configuration(targetPackage);
                 default -> throw new IllegalArgumentException("Unknown scaffold component: " + component);
@@ -145,8 +147,8 @@ public final class ScaffoldComponentGenerator {
 
     private static String mapper(String p, boolean pt) { return """
             package %s;
-            import %s.domain.ScaffoldEntity;
-            import %s.dto.ScaffoldRequest;
+            import %s.ScaffoldEntity;
+            import %s.ScaffoldRequest;
             /** Conversão explícita entre entrada HTTP e modelo interno. */
             public final class ScaffoldMapper {
                 private ScaffoldMapper() { }
@@ -154,7 +156,7 @@ public final class ScaffoldComponentGenerator {
                     return new ScaffoldEntity(null, request.%s());
                 }
             }
-            """.formatted(p, p, p, pt ? "paraEntidade" : "toEntity", pt ? "nome" : "name"); }
+            """.formatted(targetPackage, entityPackage, dtoPackage, pt ? "paraEntidade" : "toEntity", pt ? "nome" : "name"); }
 
     private static String exception(String p) { return """
             package %s;
