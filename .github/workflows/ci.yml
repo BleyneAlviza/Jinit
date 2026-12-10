@@ -45,6 +45,11 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           jinit --version
           bash scripts/uninstall.sh
+          hash -r
+          if [[ -e "$HOME/.local/bin/jinit" ]]; then
+            echo "JInit launcher file still exists after uninstall" >&2
+            exit 1
+          fi
           if command -v jinit >/dev/null 2>&1; then
             echo "jinit command still exists after uninstall" >&2
             exit 1
