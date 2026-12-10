@@ -31,6 +31,14 @@ class ProjectModuleCatalogTest {
     }
 
     @Test
+    void selectingMapperAutomaticallyAddsEntityAndDto() {
+        assertEquals(Set.of("mapper", "entity", "dto"),
+                ProjectModuleCatalog.parseComponents("mapper"));
+        assertThrows(IllegalArgumentException.class,
+                () -> ProjectModuleCatalog.validate(Set.of(), Set.of("mapper")));
+    }
+
+    @Test
     void optionalModulesCanRemainEmpty() {
         assertTrue(ProjectModuleCatalog.expand(Set.of()).isEmpty());
         assertFalse(ProjectModuleCatalog.requiresDatabase(Set.of("audit")));
