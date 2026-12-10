@@ -146,7 +146,9 @@ class GeneratedScriptsTest {
         ProjectConfig projectConfig = config();
         String readme = JInit.generatedReadme(projectConfig);
         assertFalse(readme.contains("chmod +x"), readme);
-        assertTrue(readme.contains("already executable"), readme);
+        assertTrue(readme.contains("executable on Unix"), readme);
+        assertTrue(readme.contains("bootstrap-env.ps1"), readme);
+        assertTrue(readme.contains("jinit start ."), readme);
         assertTrue(readme.contains("bootstrap-env.sh"), readme);
     }
 

@@ -54,7 +54,8 @@ public final class Messages {
                 "prompt.architecture", "prompt.database", "prompt.profile", "prompt.docker", "prompt.output",
                 "menu.choose", "menu.invalid", "menu.profile.dev.desc", "menu.profile.std.desc",
                 "menu.profile.strict.desc", "menu.profile.custom.desc", "menu.arch.layered.desc",
-                "menu.db.postgres.desc", "menu.db.h2.desc", "menu.db.none.desc", "menu.docker.desc",
+                "menu.db.postgres.desc", "menu.db.mysql.title", "menu.db.mysql.desc", "menu.db.h2.desc", "menu.db.none.desc", "menu.docker.desc",
+                "prompt.mysql.external", "error.mysqlNeedsDockerOrExternal", "next.mysqlExternal",
                 "error.unknownCommand", "error.invalidPackage", "doctor.ok", "doctor.problems",
                 "progress.metadata", "step.1", "created", "help.text");
     }

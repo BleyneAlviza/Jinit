@@ -10,10 +10,10 @@ import org.junit.jupiter.api.Test;
 
 class AuthenticationConfigTest {
     @Test
-    void defaultsKeepAuthenticationDisabled() {
+    void defaultsEnableAuthenticationSecurely() {
         ProjectConfig config = JInit.configFromOptions(java.util.Map.of(), "21");
-        assertEquals("none", config.authentication());
-        assertFalse(config.authenticationEnabled());
+        assertEquals("jwt", config.authentication());
+        assertTrue(config.authenticationEnabled());
         assertFalse(config.publicRegistration());
         assertEquals("bcrypt", config.passwordEncoder());
         assertEquals("email", config.loginIdentifier());
@@ -48,6 +48,7 @@ class AuthenticationConfigTest {
     @Test
     void rejectsPublicRegistrationWithoutAuthentication() {
         ProjectConfig config = JInit.configFromOptions(java.util.Map.of(
+                "--authentication", "none",
                 "--public-registration", "true"), "21");
         assertThrows(IllegalArgumentException.class, () -> JInit.validate(config));
     }
