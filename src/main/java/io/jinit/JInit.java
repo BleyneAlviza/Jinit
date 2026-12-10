@@ -898,7 +898,7 @@ public final class JInit {
             String architectureFile = switch (architecture) {
                 case "hexagonal" -> "HealthService.java";
                 case "clean" -> "HealthUseCase.java";
-                case "modular" -> "AuthenticationFacade.java";
+                case "modular" -> "SharedKernel.java";
                 default -> "SystemService.java";
             };
             if (Files.exists(p.resolve("src/main/java"))) {
