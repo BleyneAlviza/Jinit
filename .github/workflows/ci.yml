@@ -44,6 +44,15 @@ jobs:
           bash scripts/install.sh
           export PATH="$HOME/.local/bin:$PATH"
           jinit --version
+          bash scripts/uninstall.sh
+          if command -v jinit >/dev/null 2>&1; then
+            echo "jinit command still exists after uninstall" >&2
+            exit 1
+          fi
+          if [[ -e "$HOME/.local/lib/jinit" ]]; then
+            echo "JInit app-image directory still exists after uninstall" >&2
+            exit 1
+          fi
       - name: Upload Linux packages
         uses: actions/upload-artifact@v4
         with:
