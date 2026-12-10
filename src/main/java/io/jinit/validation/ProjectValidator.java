@@ -1,6 +1,7 @@
 package io.jinit.validation;
 
 import io.jinit.domain.ProjectConfig;
+import io.jinit.generator.ScaffoldComponentGenerator;
 import io.jinit.domain.ProjectModuleCatalog;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -102,19 +103,12 @@ public final class ProjectValidator {
             };
             requireFile(expected, "");
         }
-        java.util.Map<String, String> components = java.util.Map.of(
-                "controller", "modules/scaffold/web/ScaffoldController.java",
-                "service", "modules/scaffold/application/ScaffoldService.java",
-                "repository", "modules/scaffold/persistence/ScaffoldRepository.java",
-                "entity", "modules/scaffold/domain/ScaffoldEntity.java",
-                "dto", "modules/scaffold/dto/ScaffoldRequest.java",
-                "mapper", "modules/scaffold/mapper/ScaffoldMapper.java",
-                "exception", "modules/scaffold/exception/ScaffoldException.java",
-                "configuration", "modules/scaffold/configuration/ScaffoldConfiguration.java");
         for (String selected : config.selectedComponents()) {
-            String relative = components.get(selected);
-            if (relative == null) throw new IOException("Componente seleccionado desconhecido: " + selected);
-            requireFile(javaRoot.resolve(relative), "");
+            try {
+                requireFile(javaRoot.resolve(ScaffoldComponentGenerator.relativePath(config, selected)), "");
+            } catch (IllegalArgumentException invalid) {
+                throw new IOException("Componente seleccionado desconhecido: " + selected, invalid);
+            }
         }
     }
 
