@@ -1,6 +1,7 @@
 package io.jinit;
 
 import io.jinit.cli.Console;
+import io.jinit.cli.CheckboxMenu;
 import io.jinit.cli.Menu;
 import io.jinit.domain.ArchitectureOption;
 import io.jinit.domain.AuthenticationOption;
@@ -8,6 +9,7 @@ import io.jinit.domain.DatabaseOption;
 import io.jinit.domain.LoginIdentifierOption;
 import io.jinit.domain.PasswordEncoderOption;
 import io.jinit.domain.ProjectConfig;
+import io.jinit.domain.ProjectModuleCatalog;
 import io.jinit.domain.SecurityProfile;
 import io.jinit.infrastructure.initializr.InitializrClient;
 import io.jinit.infrastructure.initializr.InitializrMetadataService;
@@ -35,7 +37,7 @@ final class ProjectConfigBuilder {
             "--name", "--package", "--java", "--spring-boot", "--project-language", "--architecture", "--db", "--rate-limit",
             "--output", "--security-profile", "--rate-limit-max", "--rate-limit-window",
             "--rate-limit-ban-duration", "--rate-limit-fail-mode", "--bcrypt-strength", "--docker", "--authentication", "--password-encoder", "--login-identifier",
-            "--public-registration", "--access-token-ttl", "--refresh-token-ttl");
+            "--public-registration", "--access-token-ttl", "--refresh-token-ttl", "--modules", "--components");
 
     record ProfileDefaults(long maxRequests, Duration window, Duration banDuration) {}
 
@@ -232,6 +234,22 @@ final class ProjectConfigBuilder {
             }
         }
 
+        Set<String> selectedModules;
+        if (options.containsKey("--modules")) {
+            selectedModules = ProjectModuleCatalog.expand(ProjectModuleCatalog.parse(options.get("--modules")));
+        } else {
+            selectedModules = ProjectModuleCatalog.expand(new CheckboxMenu(Console.system(), msg).select(
+                    msg.get("prompt.modules"), ProjectModuleCatalog.moduleChoices(msg), Set.of()));
+        }
+        Set<String> selectedComponents;
+        if (options.containsKey("--components")) {
+            selectedComponents = ProjectModuleCatalog.parseComponents(options.get("--components"));
+        } else {
+            selectedComponents = new CheckboxMenu(Console.system(), msg).select(
+                    msg.get("prompt.components"), ProjectModuleCatalog.componentChoices(msg),
+                    Set.of("controller", "service", "repository", "dto", "entity"));
+        }
+
         String output = ask(scanner, options, "--output", msg.get("prompt.output"), ".");
         System.out.println(msg.get("summary.versions", javaVersion, bootVersion));
         System.out.println(msg.get("summary.projectLanguage", projectLanguage));
@@ -248,7 +266,7 @@ final class ProjectConfigBuilder {
         return new ProjectConfig(name, packageName, javaVersion, architecture.id(), database.id(), profile.id(),
                 rateLimit, maxRequests, window, banDuration, failOpen, bcryptStrength, Path.of(output), docker,
                 authentication.id(), passwordEncoder, loginIdentifier, publicRegistration,
-                accessTokenTtl, refreshTokenTtl, true, bootVersion, projectLanguage);
+                accessTokenTtl, refreshTokenTtl, true, bootVersion, projectLanguage, selectedModules, selectedComponents);
     }
 
     private ArchitectureOption architectureFromOption(String value) {
@@ -298,7 +316,9 @@ final class ProjectConfigBuilder {
                 parseDuration(options.getOrDefault("--access-token-ttl", "15m"), "--access-token-ttl"),
                 parseDuration(options.getOrDefault("--refresh-token-ttl", "7d"), "--refresh-token-ttl"),
                 true, options.getOrDefault("--spring-boot", defaultBootVersion),
-                options.getOrDefault("--project-language", msg.language().code()));
+                options.getOrDefault("--project-language", msg.language().code()),
+                ProjectModuleCatalog.expand(ProjectModuleCatalog.parse(options.getOrDefault("--modules", ""))),
+                ProjectModuleCatalog.parseComponents(options.getOrDefault("--components", "")));
     }
 
     ProfileDefaults profileDefaults(String profile) {
@@ -447,6 +467,10 @@ final class ProjectConfigBuilder {
         if (c.bcryptStrength() < 10 || c.bcryptStrength() > 14) {
             throw new IllegalArgumentException(msg.get("error.invalidBcrypt"));
         }
+        ProjectModuleCatalog.validate(c.selectedModules(), c.selectedComponents());
+        if (ProjectModuleCatalog.requiresDatabase(c.selectedModules()) && c.database().equals("none")) {
+            throw new IllegalArgumentException(msg.get("error.moduleRequiresDatabase"));
+        }
         if (c.output().toString().isBlank()) throw new IllegalArgumentException(msg.get("error.invalidOutput"));
     }
 
@@ -477,6 +501,9 @@ final class ProjectConfigBuilder {
         // H2 remains available as the isolated test database for persistent production databases.
         if (List.of("postgres", "mysql").contains(c.database())) dependencies.add("h2");
         if (c.authenticationEnabled() && !dependencies.contains("data-jpa")) dependencies.add("data-jpa");
+        for (String dependency : ProjectModuleCatalog.dependencies(c.selectedModules())) {
+            if (!dependencies.contains(dependency)) dependencies.add(dependency);
+        }
         return dependencies;
     }
 
