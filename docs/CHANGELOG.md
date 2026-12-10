@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.0.0-SNAPSHOT — scaffold modular, internacionalização e actualizações
+
+### Personalização do projecto
+- Separa a escolha da arquitectura da selecção de componentes e módulos funcionais.
+- Adiciona selecção de Controller, Service, Repository, Entity, DTO, Mapper, Exception e Configuration.
+- Adiciona módulos Payments, Webhooks, Idempotency, Notifications, Audit, Secure Uploads, MFA TOTP, WebAuthn, SSRF Protection, Password Breach Check, Field Encryption e Observability.
+- Resolve pré-requisitos e dependências conhecidos; Payments inclui Webhooks e Idempotency e exige base de dados/JPA.
+- Regista componentes e módulos seleccionados em jinit-manifest.json e valida estruturas e dependências geradas.
+- A arquitectura Modular deixa de forçar módulos de negócio que o utilizador não seleccionou.
+
+### Português e inglês
+- Separa o idioma da interface do idioma do projecto gerado.
+- Os métodos próprios dos scaffolds e comentários localizados seguem o idioma PT/EN; nomes de classes, packages, módulos e atributos técnicos de segurança permanecem em inglês.
+- Contratos exigidos por Java/Spring/JPA e métodos derivados do Spring Data mantêm-se em inglês para compatibilidade.
+
+### Distribuição e actualização
+- Adiciona scripts de instalação remota para Linux/Windows através de GitHub Releases.
+- Adiciona jinit update com verificação SHA-256, validação da versão do executável e substituição com recuperação.
+- Adiciona workflow de publicação de Releases com pacotes Linux/Windows e SHA256SUMS.txt.
+- A publicação depende de uma tag v* e de acesso à Release; o repositório ainda é privado nesta fase.
+
+### Limitações explícitas
+- Módulos de pagamentos, MFA TOTP, WebAuthn, uploads, SSRF, password breach check e field encryption fornecem scaffolds/contratos; não representam integrações completas nem certificação de segurança.
+- A navegação multi-select actual apresenta checkboxes e aceita IDs/números separados por vírgulas; navegação por setas/Space ainda não está disponível.
+- A CI e testes locais da branch são pré-requisitos antes de publicar a tag 1.0.0.
+
 ## 0.7.0-SNAPSHOT — portabilidade, base de dados e baseline de segurança
 
 ### Windows e Linux
