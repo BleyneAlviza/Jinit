@@ -51,8 +51,9 @@ class ProjectModuleGeneratorTest {
         assertTrue(webhookController.contains("eventStore.registarEvento(eventId, payload)"));
         String webhookEventStore = Files.readString(base.resolve("webhooks/WebhookEventStore.java"));
         assertTrue(webhookEventStore.contains("repository.saveAndFlush"));
-        assertTrue(webhookEventStore.contains("payload_sha256"));
-        assertTrue(Files.exists(base.resolve("webhooks/WebhookEvent.java")));
+        assertTrue(webhookEventStore.contains("Armazena apenas o ID do evento"));
+        String webhookEvent = Files.readString(base.resolve("webhooks/WebhookEvent.java"));
+        assertTrue(webhookEvent.contains("payload_sha256"));
         assertTrue(Files.exists(base.resolve("webhooks/WebhookEventRepository.java")));
         assertTrue(Files.exists(base.resolve("idempotency/IdempotencyService.java")));
         assertTrue(Files.exists(temp.resolve("docs/modules/PAYMENTS.md")));
