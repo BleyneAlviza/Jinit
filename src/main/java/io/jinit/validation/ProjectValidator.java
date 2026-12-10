@@ -84,6 +84,7 @@ public final class ProjectValidator {
                 java.util.Map.entry("audit", "modules/audit/AuditTrail.java"),
                 java.util.Map.entry("secure-uploads", "modules/uploads/UploadPolicy.java"),
                 java.util.Map.entry("mfa-totp", "modules/mfa/TotpProvider.java"),
+                java.util.Map.entry("webauthn", "modules/webauthn/WebAuthnChallengeStore.java"),
                 java.util.Map.entry("ssrf-protection", "modules/outbound/OutboundHostPolicy.java"),
                 java.util.Map.entry("password-breach-check", "modules/password/PasswordBreachChecker.java"),
                 java.util.Map.entry("field-encryption", "modules/encryption/FieldEncryptionProvider.java"),
