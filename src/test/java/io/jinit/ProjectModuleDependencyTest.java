@@ -32,6 +32,34 @@ class ProjectModuleDependencyTest {
     }
 
     @Test
+    void optionalPackagesAreAddedToInitializrDependenciesAndRecordedInManifest() {
+        ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
+        ProjectConfig config = builder.configFromOptions(Map.of(
+                "--packages", "lombok,mapstruct",
+                "--modules", "audit"), "21", "4.2.0");
+
+        assertTrue(config.selectedPackages().containsAll(Set.of("lombok", "mapstruct")));
+        assertTrue(JInit.dependenciesFor(config).containsAll(Set.of("lombok", "mapstruct")));
+        String manifest = JInit.manifest(config, JInit.dependenciesFor(config));
+        assertTrue(manifest.contains("\\"selectedPackages\\": ["));
+        assertTrue(manifest.contains("\\"lombok\\""));
+        assertTrue(manifest.contains("\\"mapstruct\\""));
+    }
+
+    @Test
+    void packageSelectionExcludesCoreDependenciesAndRejectsMalformedIds() {
+        Set<String> available = Set.of("web", "data-jpa", "lombok", "mapstruct");
+        Set<String> visible = ProjectModuleCatalog.packageChoices(available).stream()
+                .map(ProjectModuleCatalog.Choice::id).collect(java.util.stream.Collectors.toSet());
+
+        assertTrue(visible.containsAll(Set.of("lombok", "mapstruct")));
+        assertFalse(visible.contains("web"));
+        assertFalse(visible.contains("data-jpa"));
+        assertThrows(IllegalArgumentException.class,
+                () -> ProjectModuleCatalog.parsePackages("lombok,../unsafe"));
+    }
+
+    @Test
     void paymentModuleCannotBeGeneratedWithoutPersistentDatabase() {
         ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
         ProjectConfig config = builder.configFromOptions(Map.of(
