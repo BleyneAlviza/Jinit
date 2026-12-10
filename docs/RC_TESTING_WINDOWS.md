@@ -4,11 +4,10 @@ Candidato a release: `v1.0.0-rc.3` (pré-release). **Não é a versão estável.
 A publicação de `v1.0.0` só acontece depois deste teste e do teste Linux do
 proprietário passarem.
 
-> **Acesso:** o repositório está **privado**. Descarregar assets de uma
-> release privada exige uma conta GitHub com acesso ao repositório (o
-> proprietário pode convidar-te ou enviar os ficheiros por outro canal).
-> Websites de download anónimo não funcionam com repositórios privados.
-> Nunca uses as credenciais do proprietário.
+> **Acesso:** o repositório é **público** — download directo, sem conta e
+> sem credenciais de ninguém. Se a página da Release `v1.0.0-rc.3` ainda não
+> existir (workflow por reexecutar após billing), usar o ZIP anexado pelo
+> proprietário (versão indicada no nome do ficheiro) e registar o desvio.
 
 ## Assets esperados
 

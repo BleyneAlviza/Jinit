@@ -1,3 +1,5 @@
+> **Documento histórico de planeamento (2026-12-10).** Não descreve o estado actual do projecto — ver `docs/BUILD-STATUS.md` para o estado presente.
+
 # JInit 1.0.0 — Execution Plan (Final Engineering, Security Remediation, Release Preparation)
 
 Date: 10-12-2026 · Repository: `BleyneAlviza/Jinit` · Target branch: `feat/1.0.0`
@@ -15,7 +17,7 @@ Target version: `1.0.0` · Release candidate: `v1.0.0-rc.1` · Status: **plannin
 
 | Item | Verified value |
 |---|---|
-| Local toplevel | `/home/alviza-bleyne/Área de trabalho/All projects/jinit` |
+| Local toplevel | `<directório local do clone>` |
 | Remote | `origin https://github.com/BleyneAlviza/Jinit.git` (fetch/push) |
 | GitHub account | `BleyneAlviza` (`gh auth status` OK, scopes gist/read:org/repo/workflow; token never printed beyond redacted form) |
 | Repository visibility | **PRIVATE** (`gh repo view --json visibility` -> `PRIVATE`, `isPrivate:true`) |
