@@ -84,7 +84,19 @@ public final class ProjectModuleCatalog {
         return parseValues(value, MODULES.stream().map(d -> d.choice().id()).collect(java.util.stream.Collectors.toSet()));
     }
     public static Set<String> parseComponents(String value) {
-        return parseValues(value, COMPONENTS.stream().map(Choice::id).collect(java.util.stream.Collectors.toSet()));
+        return expandComponents(parseValues(value,
+                COMPONENTS.stream().map(Choice::id).collect(java.util.stream.Collectors.toSet())));
+    }
+
+    /** Mapper scaffolds require both the model and the DTO they convert. */
+    public static Set<String> expandComponents(Set<String> selected) {
+        LinkedHashSet<String> expanded = new LinkedHashSet<>();
+        if (selected != null) expanded.addAll(selected);
+        if (expanded.contains("mapper")) {
+            expanded.add("entity");
+            expanded.add("dto");
+        }
+        return Set.copyOf(expanded);
     }
     private static Set<String> parseValues(String value, Set<String> allowed) {
         LinkedHashSet<String> selected = new LinkedHashSet<>();
