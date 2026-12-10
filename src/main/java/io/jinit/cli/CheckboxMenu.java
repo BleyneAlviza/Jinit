@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class CheckboxMenu {
     private static final String WINDOWS_SCRIPT = """
-            param([string]$OptionsPath, [string]$ResultPath, [string]$Title)
+            param([string]$OptionsPath, [string]$ResultPath, [string]$Title, [string]$Hint)
             $ErrorActionPreference = "Stop"
             $choices = @(
                 Get-Content -LiteralPath $OptionsPath | ForEach-Object {
@@ -58,7 +58,7 @@ public final class CheckboxMenu {
                 Write-Host ""
                 Write-Host $choices[$cursor].Description
                 Write-Host ""
-                Write-Host "↑ ↓ ← → move | Space toggle | Enter confirm | C clear"
+                Write-Host $Hint
                 $key = [Console]::ReadKey($true)
                 switch ($key.Key) {
                     "UpArrow" { if ($cursor -ge $columns) { $cursor -= $columns } }
@@ -93,8 +93,10 @@ public final class CheckboxMenu {
             try {
                 if (isWindows()) return selectWithWindowsKeys(title, choices, selected);
                 return selectWithPosixKeys(title, choices, selected);
-            } catch (IOException | InterruptedException | UnsupportedOperationException unavailable) {
+            } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
+                throw new IOException("Interactive terminal selection interrupted", interrupted);
+            } catch (IOException | UnsupportedOperationException unavailable) {
                 console.println(messages.get("menu.multiselect.fallback"));
             }
         }
@@ -159,7 +161,8 @@ public final class CheckboxMenu {
             Path script = temp.resolve("menu.ps1");
             Files.writeString(script, WINDOWS_SCRIPT, StandardCharsets.UTF_8);
             Process process = new ProcessBuilder("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                    "-File", script.toString(), options.toString(), result.toString(), title).inheritIO().start();
+                    "-File", script.toString(), options.toString(), result.toString(), title,
+                    messages.get("menu.multiselect.hint")).inheritIO().start();
             if (!process.waitFor(10, TimeUnit.MINUTES)) {
                 process.destroyForcibly();
                 throw new IOException("Interactive selection timed out");
@@ -199,7 +202,7 @@ public final class CheckboxMenu {
                 }
                 console.println(line.toString());
             }
-            console.print(messages.get("menu.multiselect.hint") + " ");
+            console.print(messages.get("menu.multiselect.legacy") + " ");
             String answer = console.readLine();
             if (answer == null || answer.isBlank()) return Set.copyOf(selected);
             if (answer.strip().equalsIgnoreCase("none")) return Set.of();
