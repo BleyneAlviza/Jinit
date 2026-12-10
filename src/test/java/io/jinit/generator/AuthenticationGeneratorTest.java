@@ -38,8 +38,12 @@ class AuthenticationGeneratorTest {
     void hexagonalUsesPortsAndAdapters() throws Exception {
         AuthenticationGenerator.apply(config("hexagonal", "bcrypt", true), temp);
         assertTrue(Files.exists(temp.resolve("src/main/java/ao/demo/api/domain/model/AppUser.java")));
-        assertTrue(Files.exists(temp.resolve("src/main/java/ao/demo/api/infrastructure/adapter/out/persistence/UserRepository.java")));
+        assertTrue(Files.exists(temp.resolve("src/main/java/ao/demo/api/application/port/out/UserRepository.java")));
+        assertTrue(Files.exists(temp.resolve("src/main/java/ao/demo/api/infrastructure/adapter/out/persistence/JpaUserRepositoryAdapter.java")));
         assertTrue(Files.exists(temp.resolve("src/main/java/ao/demo/api/infrastructure/adapter/in/web/AuthController.java")));
+        String domain = Files.readString(temp.resolve("src/main/java/ao/demo/api/domain/model/AppUser.java"));
+        assertFalse(domain.contains("jakarta.persistence"), domain);
+        assertFalse(domain.contains("org.springframework"), domain);
         assertTrue(Files.exists(temp.resolve("src/test/java/ao/demo/api/config/security/JwtNegativeCasesTest.java")));
         assertFalse(Files.exists(temp.resolve("src/test/java/ao/demo/api/configuration/JwtNegativeCasesTest.java")));
     }
@@ -48,6 +52,8 @@ class AuthenticationGeneratorTest {
     void cleanAndModularHaveDistinctBoundaries() throws Exception {
         AuthenticationGenerator.apply(config("clean", "bcrypt", true), temp);
         assertTrue(Files.exists(temp.resolve("src/main/java/ao/demo/api/presentation/AuthController.java")));
+        assertTrue(Files.exists(temp.resolve("src/main/java/ao/demo/api/application/port/out/UserRepository.java")));
+        assertTrue(Files.exists(temp.resolve("src/main/java/ao/demo/api/infrastructure/persistence/JpaUserRepositoryAdapter.java")));
         Path modular = temp.resolve("modules");
         AuthenticationGenerator.apply(config("modular", "argon2id", true), modular);
         assertTrue(Files.exists(modular.resolve("src/main/java/ao/demo/api/modules/authentication/service/AuthService.java")));

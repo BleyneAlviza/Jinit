@@ -10,23 +10,23 @@ public final class AuthenticationGenerator {
     private AuthenticationGenerator() {}
 
     public record Layout(String model, String repository, String service, String web, String dto,
-                         String security, String root) {}
+                         String security, String root, String persistence, boolean ports) {}
 
     public static Layout layout(ProjectConfig config) {
         String p = config.packageName();
         return switch (config.architecture()) {
-            case "hexagonal" -> new Layout(p + ".domain.model", p + ".infrastructure.adapter.out.persistence",
+            case "hexagonal" -> new Layout(p + ".domain.model", p + ".application.port.out",
                     p + ".application.service", p + ".infrastructure.adapter.in.web", p + ".application.port.in",
-                    p + ".configuration", p);
-            case "clean" -> new Layout(p + ".domain.model", p + ".infrastructure.persistence",
+                    p + ".configuration", p, p + ".infrastructure.adapter.out.persistence", true);
+            case "clean" -> new Layout(p + ".domain.model", p + ".application.port.out",
                     p + ".application.service", p + ".presentation", p + ".application.usecase",
-                    p + ".configuration", p);
+                    p + ".configuration", p, p + ".infrastructure.persistence", true);
             case "modular" -> new Layout(p + ".modules.authentication.model", p + ".modules.authentication.repository",
                     p + ".modules.authentication.service", p + ".modules.authentication.web",
-                    p + ".modules.authentication.dto", p + ".config.security", p);
+                    p + ".modules.authentication.dto", p + ".config.security", p, "", false);
             default -> new Layout(p + ".modules.auth.model", p + ".modules.auth.repository",
                     p + ".modules.auth.service", p + ".modules.auth.web", p + ".modules.auth.dto",
-                    p + ".config.security", p);
+                    p + ".config.security", p, "", false);
         };
     }
 
@@ -35,10 +35,23 @@ public final class AuthenticationGenerator {
         Layout layout = layout(config);
         Path main = projectRoot.resolve("src/main/java").resolve(layout.root().replace('.', '/'));
         Path test = projectRoot.resolve("src/test/java").resolve(layout.root().replace('.', '/'));
-        write(main, layout, layout.model(), "AppUser.java", AuthenticationModelTemplates.appUser(layout));
-        write(main, layout, layout.model(), "RefreshToken.java", AuthenticationModelTemplates.refreshToken(layout));
-        write(main, layout, layout.repository(), "UserRepository.java", AuthenticationModelTemplates.userRepository(layout));
-        write(main, layout, layout.repository(), "RefreshTokenRepository.java", AuthenticationModelTemplates.refreshTokenRepository(layout));
+        if (layout.ports()) {
+            write(main, layout, layout.model(), "AppUser.java", AuthenticationModelTemplates.domainAppUser(layout));
+            write(main, layout, layout.model(), "RefreshToken.java", AuthenticationModelTemplates.domainRefreshToken(layout));
+            write(main, layout, layout.repository(), "UserRepository.java", AuthenticationModelTemplates.userRepositoryPort(layout));
+            write(main, layout, layout.repository(), "RefreshTokenRepository.java", AuthenticationModelTemplates.refreshTokenRepositoryPort(layout));
+            write(main, layout, layout.persistence(), "AppUserEntity.java", AuthenticationPersistenceTemplates.appUserEntity(layout));
+            write(main, layout, layout.persistence(), "RefreshTokenEntity.java", AuthenticationPersistenceTemplates.refreshTokenEntity(layout));
+            write(main, layout, layout.persistence(), "SpringDataUserRepository.java", AuthenticationPersistenceTemplates.springDataUserRepository(layout));
+            write(main, layout, layout.persistence(), "SpringDataRefreshTokenRepository.java", AuthenticationPersistenceTemplates.springDataRefreshTokenRepository(layout));
+            write(main, layout, layout.persistence(), "JpaUserRepositoryAdapter.java", AuthenticationPersistenceTemplates.jpaUserRepositoryAdapter(layout));
+            write(main, layout, layout.persistence(), "JpaRefreshTokenRepositoryAdapter.java", AuthenticationPersistenceTemplates.jpaRefreshTokenRepositoryAdapter(layout));
+        } else {
+            write(main, layout, layout.model(), "AppUser.java", AuthenticationModelTemplates.appUser(layout));
+            write(main, layout, layout.model(), "RefreshToken.java", AuthenticationModelTemplates.refreshToken(layout));
+            write(main, layout, layout.repository(), "UserRepository.java", AuthenticationModelTemplates.userRepository(layout));
+            write(main, layout, layout.repository(), "RefreshTokenRepository.java", AuthenticationModelTemplates.refreshTokenRepository(layout));
+        }
         write(main, layout, layout.dto(), "RegisterRequest.java", AuthenticationModelTemplates.registerRequest(layout));
         write(main, layout, layout.dto(), "LoginRequest.java", AuthenticationModelTemplates.loginRequest(layout));
         write(main, layout, layout.dto(), "RefreshRequest.java", AuthenticationModelTemplates.refreshRequest(layout));

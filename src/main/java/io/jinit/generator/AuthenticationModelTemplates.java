@@ -257,4 +257,118 @@ final class AuthenticationModelTemplates {
                 }
             }
             """.formatted(layout.service()); }
+
+    static String domainAppUser(Layout layout) { return """
+            package %s;
+
+            import java.time.Instant;
+
+            /** Pure domain model: no persistence or framework annotations. */
+            public class AppUser {
+                private Long id;
+                private String username;
+                private String email;
+                private String passwordHash;
+                private boolean enabled = true;
+                private String roles = "ROLE_USER";
+                private Instant createdAt = Instant.now();
+                private Instant updatedAt = Instant.now();
+
+                public AppUser() { }
+
+                public Long getId() { return id; }
+                public void setId(Long id) { this.id = id; }
+                public String getUsername() { return username; }
+                public void setUsername(String username) { this.username = username; }
+                public String getEmail() { return email; }
+                public void setEmail(String email) { this.email = email; }
+                public String getPasswordHash() { return passwordHash; }
+                public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+                public boolean isEnabled() { return enabled; }
+                public void setEnabled(boolean enabled) { this.enabled = enabled; }
+                public String getRoles() { return roles; }
+                public void setRoles(String roles) { this.roles = roles; }
+                public Instant getCreatedAt() { return createdAt; }
+                public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+                public Instant getUpdatedAt() { return updatedAt; }
+                public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+            }
+            """.formatted(layout.model()); }
+
+    static String domainRefreshToken(Layout layout) { return """
+            package %s;
+
+            import java.time.Instant;
+
+            /** Pure domain model: only hashes are stored. The raw token is returned once and never persisted. */
+            public class RefreshToken {
+                private Long id;
+                private String tokenHash;
+                private String familyId;
+                private Long userId;
+                private Instant expiresAt;
+                private Instant revokedAt;
+                private String replacedByHash;
+                private Instant createdAt = Instant.now();
+                private long version;
+
+                public RefreshToken() { }
+
+                public Long getId() { return id; }
+                public void setId(Long id) { this.id = id; }
+                public String getTokenHash() { return tokenHash; }
+                public void setTokenHash(String tokenHash) { this.tokenHash = tokenHash; }
+                public String getFamilyId() { return familyId; }
+                public void setFamilyId(String familyId) { this.familyId = familyId; }
+                public Long getUserId() { return userId; }
+                public void setUserId(Long userId) { this.userId = userId; }
+                public Instant getExpiresAt() { return expiresAt; }
+                public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
+                public Instant getRevokedAt() { return revokedAt; }
+                public void setRevokedAt(Instant revokedAt) { this.revokedAt = revokedAt; }
+                public String getReplacedByHash() { return replacedByHash; }
+                public void setReplacedByHash(String replacedByHash) { this.replacedByHash = replacedByHash; }
+                public Instant getCreatedAt() { return createdAt; }
+                public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+                public long getVersion() { return version; }
+                public void setVersion(long version) { this.version = version; }
+            }
+            """.formatted(layout.model()); }
+
+    static String userRepositoryPort(Layout layout) { return """
+            package %s;
+
+            import %s.AppUser;
+            import java.util.Optional;
+
+            /** Output port: the application owns the contract, infrastructure provides the adapter. */
+            public interface UserRepository {
+                Optional<AppUser> findByUsernameIgnoreCase(String username);
+                Optional<AppUser> findByEmailIgnoreCase(String email);
+                boolean existsByUsernameIgnoreCase(String username);
+                boolean existsByEmailIgnoreCase(String email);
+                boolean existsByRoles(String role);
+                Optional<AppUser> findById(Long id);
+                AppUser save(AppUser user);
+                AppUser saveAndFlush(AppUser user);
+            }
+            """.formatted(layout.repository(), layout.model()); }
+
+    static String refreshTokenRepositoryPort(Layout layout) { return """
+            package %s;
+
+            import %s.RefreshToken;
+            import java.util.List;
+            import java.util.Optional;
+
+            /** Output port: locking is part of the persistence adapter, not the domain. */
+            public interface RefreshTokenRepository {
+                Optional<RefreshToken> findByTokenHash(String tokenHash);
+                Optional<RefreshToken> findByTokenHashForUpdate(String tokenHash);
+                List<RefreshToken> findByFamilyIdForUpdate(String familyId);
+                List<RefreshToken> findByUserIdForUpdate(Long userId);
+                RefreshToken save(RefreshToken token);
+                List<RefreshToken> saveAll(List<RefreshToken> tokens);
+            }
+            """.formatted(layout.repository(), layout.model()); }
 }
