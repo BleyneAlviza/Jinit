@@ -145,7 +145,7 @@ public final class ScaffoldComponentGenerator {
             public record ScaffoldRequest(@NotBlank @Size(max = 120) String %s) { }
             """.formatted(p, pt ? "nome" : "name"); }
 
-    private static String mapper(String targetPackage, String entityPackage, String dtoPackage, boolean pt) { return """;
+    private static String mapper(String targetPackage, String entityPackage, String dtoPackage, boolean pt) { return """
             package %s;
             import %s.ScaffoldEntity;
             import %s.ScaffoldRequest;
