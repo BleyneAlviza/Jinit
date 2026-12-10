@@ -1,6 +1,7 @@
 package io.jinit.validation;
 
 import io.jinit.domain.ProjectConfig;
+import io.jinit.domain.ProjectModuleCatalog;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -59,6 +60,7 @@ public final class ProjectValidator {
         requireDirectory(javaRoot, "");
         requireFile(javaRoot.resolve("config/security/SecurityConfig.java"), "");
         if (config.authenticationEnabled()) requireFile(javaRoot.resolve(layoutPath(config)), "");
+        validateSelectedScaffolds(config, root, javaRoot);
         if (config.docker()) {
             requireFile(root, "compose.yaml");
             requireFile(root, "Dockerfile");
@@ -71,6 +73,41 @@ public final class ProjectValidator {
         assertExecutable(root.resolve("scripts/bootstrap-env.sh"));
         assertExecutable(root.resolve("scripts/rotate-jwt-keys.sh"));
         rejectSymlinks(root);
+    }
+
+    private static void validateSelectedScaffolds(ProjectConfig config, Path root, Path javaRoot) throws IOException {
+        java.util.Map<String, String> modules = java.util.Map.ofEntries(
+                java.util.Map.entry("payments", "modules/payments/api/PaymentController.java"),
+                java.util.Map.entry("webhooks", "modules/webhooks/WebhookController.java"),
+                java.util.Map.entry("idempotency", "modules/idempotency/IdempotencyService.java"),
+                java.util.Map.entry("notifications", "modules/notifications/NotificationService.java"),
+                java.util.Map.entry("audit", "modules/audit/AuditTrail.java"),
+                java.util.Map.entry("secure-uploads", "modules/uploads/UploadPolicy.java"),
+                java.util.Map.entry("mfa-totp", "modules/mfa/TotpProvider.java"),
+                java.util.Map.entry("ssrf-protection", "modules/outbound/OutboundHostPolicy.java"),
+                java.util.Map.entry("password-breach-check", "modules/password/PasswordBreachChecker.java"),
+                java.util.Map.entry("field-encryption", "modules/encryption/FieldEncryptionProvider.java"),
+                java.util.Map.entry("observability", "../../docs/modules/OBSERVABILITY.md"));
+        for (String selected : config.selectedModules()) {
+            String relative = modules.get(selected);
+            if (relative == null) throw new IOException("Módulo seleccionado desconhecido: " + selected);
+            Path expected = selected.equals("observability") ? root.resolve("docs/modules/OBSERVABILITY.md") : javaRoot.resolve(relative);
+            requireFile(expected, "");
+        }
+        java.util.Map<String, String> components = java.util.Map.of(
+                "controller", "modules/scaffold/web/ScaffoldController.java",
+                "service", "modules/scaffold/application/ScaffoldService.java",
+                "repository", "modules/scaffold/persistence/ScaffoldRepository.java",
+                "entity", "modules/scaffold/domain/ScaffoldEntity.java",
+                "dto", "modules/scaffold/dto/ScaffoldRequest.java",
+                "mapper", "modules/scaffold/mapper/ScaffoldMapper.java",
+                "exception", "modules/scaffold/exception/ScaffoldException.java",
+                "configuration", "modules/scaffold/configuration/ScaffoldConfiguration.java");
+        for (String selected : config.selectedComponents()) {
+            String relative = components.get(selected);
+            if (relative == null) throw new IOException("Componente seleccionado desconhecido: " + selected);
+            requireFile(javaRoot.resolve(relative), "");
+        }
     }
 
     private static String layoutPath(ProjectConfig config) {
@@ -121,6 +158,17 @@ public final class ProjectValidator {
         }
         if (config.authenticationEnabled() && !dependencies.contains("spring-boot-starter-data-jpa")) {
             throw new IOException("O POM não contém JPA exigido pela autenticação.");
+        }
+        for (String moduleDependency : ProjectModuleCatalog.dependencies(config.selectedModules())) {
+            String artifact = switch (moduleDependency) {
+                case "data-jpa" -> "spring-boot-starter-data-jpa";
+                case "mail" -> "spring-boot-starter-mail";
+                case "actuator" -> "spring-boot-starter-actuator";
+                default -> moduleDependency;
+            };
+            if (!dependencies.contains(artifact)) {
+                throw new IOException("O POM não contém a dependência exigida pelo módulo seleccionado: " + moduleDependency);
+            }
         }
     }
 
