@@ -161,13 +161,13 @@ public final class ProjectValidator {
             throw new IOException("O POM não contém JPA exigido pela autenticação.");
         }
         for (String moduleDependency : ProjectModuleCatalog.dependencies(config.selectedModules())) {
-            String artifact = switch (moduleDependency) {
+            String requiredArtifact = switch (moduleDependency) {
                 case "data-jpa" -> "spring-boot-starter-data-jpa";
                 case "mail" -> "spring-boot-starter-mail";
                 case "actuator" -> "spring-boot-starter-actuator";
                 default -> moduleDependency;
             };
-            if (!dependencies.contains(artifact)) {
+            if (!dependencies.contains(requiredArtifact)) {
                 throw new IOException("O POM não contém a dependência exigida pelo módulo seleccionado: " + moduleDependency);
             }
         }
