@@ -1,55 +1,76 @@
-# Security scope e decisões técnicas do MVP
+# Escopo de segurança — JInit 0.7.0-SNAPSHOT
 
 ## Objectivo
 
-Reduzir omissões repetidas em projectos Spring Boot criados manualmente ou com assistência de IA. O gerador fornece uma baseline que é visível no código, configurável por ambiente e acompanhada por testes/documentação.
+O JInit fornece uma baseline de segurança reutilizável para APIs Spring Boot, para reduzir omissões frequentes em projectos criados manualmente ou com assistência de IA. A baseline é gerada como código normal, pode ser inspeccionada e configurada pelo programador, e vem acompanhada por testes e documentação.
 
-## Controlos presentes
+**Não é uma certificação de segurança, auditoria independente ou garantia de que qualquer aplicação gerada esteja livre de vulnerabilidades.** A segurança final depende também das regras de negócio, dados, frontend, infra-estrutura e operação adicionados ao projecto.
 
-O starter também inclui testes estruturais JUnit que verificam a presença das classes obrigatórias, os pontos-chave da configuração de segurança, o rate limiter quando activo e a separação entre controllers e repositories. São guardrails de regressão — não provam a ausência de vulnerabilidades.
+## O que o JInit gera
 
-| Área | Implementação | Limite conhecido |
-|---|---|---|
-| Autenticação API | Spring Security Resource Server, JWT HS512 | Não inclui gestão de utilizadores, login ou MFA |
-| Rotação JWT | `kid`, chave actual + anterior | A chave é simétrica; serviços verificadores têm acesso ao segredo |
-| Rate limit | Redis Lua, contador + TTL atómicos | Janela fixa, inicialmente por IP |
-| Bloqueio IP | Chave Redis com TTL após exceder limite | Não substitui WAF nem reputação de IP |
-| SQL injection | Regras de JPA/queries parametrizadas no `AGENTS.md` | Consultas nativas continuam a exigir revisão |
-| XSS | CSP + política para não renderizar HTML não confiável | Encoding contextual é responsabilidade do frontend |
-| CORS | Origens explícitas | Tem de ser ajustado ao frontend real |
-| CSRF | Desactivado para bearer stateless | Reavaliar se houver cookies de autenticação |
-| Segredos | Ambiente local `.env`, Git ignore e chaves aleatórias | Produção deve usar secret manager |
-| Erros | Problem Details sem stack trace | Logs e correlação devem ser integrados na operação |
+Quando a autenticação JWT está seleccionada:
 
-## Porque não existe um único “filtro anti-XSS/SQLi”
+- Registo, login, refresh, logout e endpoint do utilizador autenticado.
+- Password encoder configurável: BCrypt ou Argon2id. Os hashes são armazenados; as passwords em texto simples não são persistidas.
+- Access tokens HS512 com validação de assinatura, algoritmo, KID, issuer, audience e claims temporais.
+- Refresh tokens opacos com 256 bits aleatórios; a base de dados guarda SHA-256, não o valor original. A rotação é de utilização única, com detecção de reutilização e revogação da família.
+- Autorização por omissão para rotas privadas, method security, rota administrativa e registo público desactivado por omissão.
+- Bootstrap administrativo opt-in, sem password predefinida.
+- Auditoria estruturada para registo, login, refresh, reutilização, logout e negação de autorização, sem registar tokens, hashes de password ou corpos dos pedidos.
 
-Tentar remover caracteres perigosos de toda a entrada causa falsos positivos e não resolve as diferenças entre SQL, HTML, JavaScript, URL, shell e outras linguagens. A defesa correcta é contextual: queries parametrizadas para SQL; encoding adequado ao contexto de saída; sanitização allowlist apenas quando HTML rico é intencional; validação de esquema e tamanho nas fronteiras.
+A baseline comum também gera:
 
-## Estratégia de segurança recomendada para versões futuras
+- CORS com allowlist explícita e credenciais desactivadas.
+- Cabeçalhos de segurança, incluindo CSP, HSTS, X-Content-Type-Options, protecção contra framing, Referrer-Policy e Permissions-Policy.
+- Validação Bean Validation nos DTOs gerados, limites de tamanho/campo e rejeição de propriedades JSON desconhecidas.
+- Respostas Problem Details sem stack traces, mensagens de excepção ou detalhes de SQL expostos ao cliente.
+- Rate limiting configurável; quando Redis é seleccionado, usa scripts Lua atómicos e bloqueio temporário por IP. O comportamento padrão de falha é fail-closed.
+- Bootstrap local de segredos, .env ignorado pelo Git, ACL restrita no Windows, permissões POSIX 600 no Unix e scripts de rotação de chaves JWT.
+- Testes gerados para autenticação, autorização negativa, casos JWT inválidos, rotação/reutilização de refresh tokens e estrutura de segurança.
 
-1. **Identidade completa:** utilizadores, password hashing, login, recuperação, MFA, refresh tokens rotativos e revogação.
-2. **Autorização:** roles/permissões e controlo por recurso, com testes negativos por endpoint.
-3. **Rate limit granular:** por IP, conta, utilizador, rota e custo; janelas deslizantes ou token bucket; allow/deny lists administradas.
-4. **Auditoria:** eventos de login, alterações privilegiadas, bloqueios, mudanças de permissões e exportações.
-5. **Supply chain:** SBOM, verificação de dependências, assinatura de artefactos, secret scanning e política de actualizações.
-6. **Segurança de API:** idempotência em operações críticas, quotas por cliente, limites de payload e protecção de uploads.
-7. **Operação:** TLS, reverse proxy confiável, firewall, backups testados, métricas, alertas e runbooks.
-8. **Validação contínua:** Testcontainers para Redis/PostgreSQL, testes de autorização, SAST/DAST e testes de abuso.
-9. **Arquitecturas adicionais:** hexagonal/clean, módulos independentes e geração de testes de fronteira.
-10. **Doctor/audit avançado:** detectar configurações removidas, dependências vulneráveis e divergências em relação ao manifesto.
+Consulta OWASP-COVERAGE.md para a matriz detalhada e limites por controlo.
 
-## Referências técnicas
+## Limites importantes
+
+| Área | O que não fica resolvido automaticamente |
+|---|---|
+| Autorização de negócio | Permissões por registo, dono do recurso, tenant, organização ou objecto precisam de regras e testes específicos. |
+| SQL injection | O código gerado usa repositórios Spring Data/JPQL parametrizado. Qualquer SQL nativo, query dinâmica ou acesso externo novo deve ser parametrizado e revisto. |
+| XSS | Não existe um filtro universal que torne qualquer texto seguro. A codificação deve ser feita conforme o contexto HTML, JavaScript, CSS ou URL no frontend; não renderizes entrada não confiável como HTML. |
+| CORS | As origens localhost são valores de desenvolvimento. Define as origens exactas do frontend real. |
+| CSRF | A protecção fica desactivada apenas para o modelo stateless com bearer tokens no header. Se introduzires cookies ou sessões, reavalia e configura CSRF. |
+| Rate limiting | A chave inicial é o IP TCP do peer. Não substitui WAF, protecção por conta, quotas por utilizador ou reputação de IP. Não confies cegamente em X-Forwarded-For; configura proxies confiáveis. |
+| Tokens | Access tokens emitidos continuam válidos até expirarem. Usa TTL curto e protege a chave de assinatura num secret manager em produção. |
+| Segredos | .env é para desenvolvimento local. Em produção usa um gestor de segredos e nunca coloques segredos em imagens, repositórios ou artefactos partilhados. |
+| Dependências | A suite de testes não é uma verificação CVE. Ainda não há gate SCA automatizado, SBOM ou política automática de actualizações. |
+| Testes de segurança | Testes unitários/estruturais não substituem SAST, DAST, fuzzing, testes de carga ou pentest independente. |
+
+MFA, recuperação de password, verificação de email, OAuth2/OIDC como provedor de login, quotas por conta, gestão de sessões web e jinit update não fazem parte da baseline actual.
+
+## Perfis e configuração
+
+- **Development:** facilita desenvolvimento local; não deve ser promovido para produção sem revisão.
+- **Standard:** baseline recomendada para serviços comuns.
+- **Strict:** aplica opções mais restritivas, incluindo fail-closed no rate limiter.
+- **Custom:** permite ajustar limites, durações e comportamento de falha.
+
+Docker é opcional. Quando está activo, o JInit gera a configuração YAML e o Compose para os serviços seleccionados. Sem Docker, gera application.properties; o operador deve disponibilizar externamente a base de dados e Redis quando necessário.
+
+## Verificações antes de produção
+
+1. Define CORS, HTTPS, reverse proxy e cabeçalhos para o frontend/deployment reais.
+2. Coloca JWT, passwords de base de dados e credenciais Redis num secret manager.
+3. Usa migrações de esquema versionadas em vez de depender de ddl-auto=update para dados de produção.
+4. Configura a cadeia de proxies confiáveis antes de usar IP do cliente para rate limiting.
+5. Executa testes de integração contra as versões reais de PostgreSQL/MySQL/Redis e em ambiente multi-instância.
+6. Adiciona autorização por recurso/tenant e testes negativos para cada endpoint de negócio.
+7. Integra análise de dependências, secret scanning, SBOM, SAST/DAST e revisão independente.
+8. Testa backups, recuperação, rotação de chaves, alertas e retenção dos eventos de auditoria.
+
+## Referências
 
 - Spring Boot System Requirements: https://docs.spring.io/spring-boot/system-requirements.html
 - Spring Initializr Reference: https://docs.spring.io/initializr/docs/current/reference/html/
 - OWASP Cheat Sheet Series: https://cheatsheetseries.owasp.org/
 - OWASP Injection Prevention: https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
 - OWASP Secure Application Development: https://cheatsheetseries.owasp.org/cheatsheets/Secure_Application_Development_Cheat_Sheet.html
-
-## 0.2.0-rc1 changes and limits
-
-The generator now supports rate-limit profile presets (`development`, `standard`, `strict`, `custom`), explicit request/window/ban/failure-mode settings and BCrypt strength configuration. Redis dependencies, application properties, Compose service and environment entries are generated only when rate limiting is enabled.
-
-The generator also caps Initializr downloads and ZIP expansion, validates Java package identifiers, rejects unknown CLI flags and publishes generated projects from a temporary staging directory only after verification. It requests the Spring Initializr v2.3 HAL/JSON metadata and checks requested Java versions and dependency IDs before requesting a ZIP. Live metadata validation could not be executed here because DNS resolution is unavailable.
-
-These additions do not implement a complete identity system. Login, registration, account recovery, MFA, refresh-token rotation/reuse detection, session authentication, OAuth2/OIDC login, additional architecture generators, post-generation module mutation and automated CVE scanning remain unimplemented. The generated BCrypt bean is not connected to a login flow.
