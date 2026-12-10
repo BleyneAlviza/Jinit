@@ -120,6 +120,15 @@ public final class ProjectModuleCatalog {
         for (String id : components) if (!allowed.contains(id)) throw new IllegalArgumentException("Unknown component: " + id);
     }
 
+    public static void validatePackages(Set<String> packages) {
+        if (packages == null) return;
+        for (String id : packages) {
+            if (id == null || !id.matches("[a-z][a-z0-9-]{0,63}")) {
+                throw new IllegalArgumentException("Invalid Spring Initializr package ID: " + id);
+            }
+        }
+    }
+
     public static boolean requiresDatabase(Set<String> modules) {
         return modules.stream().map(BY_ID::get).anyMatch(d -> d != null && d.requiresDatabase());
     }
