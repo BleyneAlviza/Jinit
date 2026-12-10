@@ -38,6 +38,35 @@ class ProjectModuleGeneratorTest {
     }
 
     @Test
+    void accountRecoveryUsesHashedShortLivedOneTimeTokensAndOwnershipContract() throws Exception {
+        ProjectModuleGenerator.apply(config("pt", Set.of("account-recovery", "resource-ownership")), temp);
+        Path base = temp.resolve("src/main/java/ao/demo/api/modules");
+        String recovery = Files.readString(base.resolve("accountrecovery/AccountRecoveryService.java"));
+        String repository = Files.readString(base.resolve("accountrecovery/AccountRecoveryTokenRepository.java"));
+        String ownership = Files.readString(base.resolve("authorization/ResourceOwnershipPolicy.java"));
+        assertTrue(recovery.contains("SecureRandom"));
+        assertTrue(recovery.contains("MessageDigest.getInstance(\"SHA-256\")"));
+        assertTrue(recovery.contains("consumirToken"));
+        assertTrue(repository.contains("@Modifying"));
+        assertTrue(ownership.contains("podeAceder"));
+        assertTrue(Files.exists(temp.resolve("docs/modules/ACCOUNT-RECOVERY.md")));
+        assertTrue(Files.exists(temp.resolve("docs/modules/RESOURCE-OWNERSHIP-CHECKLIST.md")));
+    }
+
+    @Test
+    void supplyChainModuleGeneratesScannersAndDependabot() throws Exception {
+        ProjectModuleGenerator.apply(config("en", Set.of("supply-chain-security")), temp);
+        String workflow = Files.readString(temp.resolve(".github/workflows/security.yml"));
+        String dependabot = Files.readString(temp.resolve(".github/dependabot.yml"));
+        assertTrue(workflow.contains("gitleaks/gitleaks-action@v3"));
+        assertTrue(workflow.contains("github/codeql-action/init@v4"));
+        assertTrue(workflow.contains("aquasecurity/trivy-action@0.36.0"));
+        assertTrue(workflow.contains("cyclonedx"));
+        assertTrue(dependabot.contains("package-ecosystem: maven"));
+        assertTrue(Files.exists(temp.resolve("SECURITY.md")));
+    }
+
+    @Test
     void webAuthnCreatesCredentialAndChallengeContracts() throws Exception {
         ProjectModuleGenerator.apply(config("pt", Set.of("webauthn")), temp);
         Path base = temp.resolve("src/main/java/ao/demo/api/modules/webauthn");
