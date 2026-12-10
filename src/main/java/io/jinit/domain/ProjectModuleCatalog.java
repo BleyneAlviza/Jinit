@@ -16,7 +16,7 @@ public final class ProjectModuleCatalog {
 
     private static final List<Definition> MODULES = List.of(
             new Definition(new Choice("payments", "module.payments.title", "module.payments.desc"), Set.of("webhooks", "idempotency"), Set.of("data-jpa"), true),
-            new Definition(new Choice("webhooks", "module.webhooks.title", "module.webhooks.desc"), Set.of(), Set.of(), false),
+            new Definition(new Choice("webhooks", "module.webhooks.title", "module.webhooks.desc"), Set.of(), Set.of("data-jpa"), true),
             new Definition(new Choice("idempotency", "module.idempotency.title", "module.idempotency.desc"), Set.of(), Set.of("data-jpa"), true),
             new Definition(new Choice("account-recovery", "module.account-recovery.title", "module.account-recovery.desc"), Set.of(), Set.of("data-jpa"), true),
             new Definition(new Choice("resource-ownership", "module.resource-ownership.title", "module.resource-ownership.desc"), Set.of(), Set.of(), false),
