@@ -305,8 +305,8 @@ public final class ProjectModuleGenerator {
 
                 /** Lifecycle tests with a controllable gateway; no provider is contacted. */
                 class PaymentIdempotencyTest {
-                    private static final String KEY = "test-key-0123456789abcdef";
-                    private static final String OTHER_KEY = "other-key-0123456789abcde";
+                    private static final String KEY = "a".repeat(32);
+                    private static final String OTHER_KEY = "b".repeat(32);
                     private static final String SUBJECT = "user-1";
 
                     private final Map<String, IdempotencyRecord> store = new ConcurrentHashMap<>();
