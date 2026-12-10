@@ -1,6 +1,6 @@
 # jinit — secure Spring Boot project initializer
 
-**Version 0.7.0-SNAPSHOT** — a Java CLI that queries Spring Initializr and generates configurable Spring Boot projects with architecture, security, database and Docker foundations.
+**Version 1.0.0-SNAPSHOT** — a Java CLI that queries Spring Initializr and generates configurable Spring Boot projects with architecture, security, database and Docker foundations.
 
 Principle: **Secure by default. Configurable by design. Understandable and maintainable.**
 
@@ -19,9 +19,11 @@ Principle: **Secure by default. Configurable by design. Understandable and maint
 | Docker | Compose, Dockerfile matched to the project Java version, `.dockerignore`, `.env.example` and Docker profile |
 | Authentication | Registration, login, JWT, rotating refresh tokens, logout and basic RBAC |
 | Diagnostics and startup | `doctor`, `doctor --fix`, `verify`, `start` and `self-test` |
-| Installation | Linux/Windows app-images with bundled runtime, per-user PATH installation and source archive |
+| Modular customization | Selectable building blocks and functional modules with dependency/prerequisite resolution |
+| Supply Chain Security | Optional Gitleaks, CodeQL, Trivy, CycloneDX SBOM and Dependabot workflows for generated projects |
+| Installation and updates | Linux/Windows app-images with bundled runtime, PATH installation and GitHub Release updater |
 
-MFA TOTP and WebAuthn currently generate starter contracts, not complete protocol implementations. Password recovery, email verification and OAuth2/OIDC are not included. `jinit update` updates an installed app from the latest GitHub Release.
+MFA TOTP and WebAuthn currently generate starter contracts, not complete protocol implementations. Account Recovery generates strong tokens, hashes and one-time consumption, but does not deliver email/SMS or perform the final password change. OAuth2/OIDC and email verification are not included. `jinit update` updates an installed app from the latest GitHub Release.
 
 ## Requirements
 
