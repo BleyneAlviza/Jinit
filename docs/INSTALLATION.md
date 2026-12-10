@@ -1,17 +1,31 @@
-# Instalação do JInit 0.7.0
+# Instalação do JInit 1.0.0-SNAPSHOT
 
 ## Requisitos
 
-- JDK 21+ para compilar a CLI a partir do código-fonte e criar pacotes de plataforma.
-- Runtime Java 21+ apenas para executar directamente um JAR pré-compilado.
-- As app-images Linux e Windows incluem um runtime próprio e não exigem Java instalado no computador anfitrião.
-- Acesso à Internet para gerar projectos através do Spring Initializr.
-- Maven 3.9+ para executar a suite JUnit do JInit; os projectos gerados incluem Maven Wrapper.
-- Docker é opcional e só é necessário quando o projecto gerado escolhe serviços em contentores.
+- JDK 21+ para compilar o JInit e criar pacotes de plataforma.
+- As app-images Linux e Windows incluem um runtime próprio; o utilizador final não precisa de instalar Java para executar o comando `jinit`.
+- Acesso à Internet para consultar o Spring Initializr e GitHub Releases.
+- Maven 3.9+ para correr a suite JUnit do repositório.
+- Docker é opcional e só é necessário quando a configuração do projecto escolher serviços em contentores.
 
-## Windows x64
+## Instalação a partir do repositório
 
-Executa em PowerShell, na raiz do repositório:
+### Linux
+
+Na raiz do repositório:
+
+```bash
+bash scripts/build.sh
+bash scripts/package.sh
+bash scripts/install.sh
+jinit --version
+```
+
+O instalador coloca o launcher em `~/.local/bin/jinit` e a app-image em `~/.local/lib/jinit/app`. Acrescenta o caminho ao perfil Bash/Zsh. Abre um novo terminal ou executa `export PATH="$HOME/.local/bin:$PATH"`.
+
+### Windows x64
+
+Em PowerShell, na raiz do repositório:
 
 ```powershell
 .\scripts\build.ps1
@@ -20,72 +34,62 @@ Executa em PowerShell, na raiz do repositório:
 jinit --version
 ```
 
-O pacote `jinit-0.7.0-SNAPSHOT-windows-x64.zip` é uma app-image nativa criada por `jpackage`, com `jinit.exe` e runtime Java incluído. O instalador PowerShell copia a app-image para `%LOCALAPPDATA%\Programs\JInit`, cria o comando `jinit.cmd` e adiciona a pasta `bin` ao PATH do utilizador. Abre um novo terminal após a instalação.
+O instalador copia a app-image (incluindo `jinit.exe` e runtime) para `%LOCALAPPDATA%\Programs\JInit`, cria `jinit.cmd` e acrescenta a pasta `bin` ao PATH do utilizador. Abre um novo terminal.
 
-Para remover:
+## Instalação remota por GitHub Release
 
+Os scripts `scripts/install-remote.sh` e `scripts/install-remote.ps1` consultam a última GitHub Release, descarregam o pacote específico da plataforma, verificam SHA-256 e só depois instalam. Para isso, é necessário que exista uma Release publicada com:
+- `jinit-<versão>-linux.tar.gz`;
+- `jinit-<versão>-windows-x64.zip`;
+- `SHA256SUMS.txt`.
+
+Depois de o repositório e os Releases estarem públicos, os comandos de instalação poderão ser:
+
+Linux:
+```bash
+curl -fsSL https://raw.githubusercontent.com/BleyneAlviza/Jinit/main/scripts/install-remote.sh | bash
+```
+
+Windows PowerShell:
+```powershell
+irm https://raw.githubusercontent.com/BleyneAlviza/Jinit/main/scripts/install-remote.ps1 | iex
+```
+
+**Atenção à visibilidade:** o repositório JInit está actualmente privado. Estes comandos públicos não funcionarão enquanto o repositório continuar privado. Para testar uma Release privada, o utilizador precisa de acesso ao repositório e de definir `JINIT_GITHUB_TOKEN` com permissão de leitura de Contents. Nunca coloques esse token num script partilhado ou num URL.
+
+## Actualizar e remover
+
+Depois de uma instalação através dos launchers preparados:
+
+```bash
+jinit update
+```
+
+No Windows, o mesmo comando chama o actualizador PowerShell fora do processo principal para permitir substituir os ficheiros em uso. Ambos os actualizadores consultam a última Release, verificam o SHA-256 e a versão do executável, usam uma pasta temporária e mantêm uma cópia de recuperação durante a substituição. A actualização só é possível se houver uma Release mais recente publicada e acessível.
+
+Para remover uma instalação local:
+
+Linux:
+```bash
+bash scripts/uninstall.sh
+```
+
+Windows:
 ```powershell
 .\scripts\uninstall.ps1
 ```
 
-A app-image tem de ser construída num Windows x64 com JDK 21+. Uma app-image criada em Linux não é executável no Windows. O ZIP inclui o executável e runtime; a instalação no PATH é feita pelo script PowerShell, não pelo ZIP sozinho.
+## CI e publicação de Releases
 
-## Linux
+A CI executa `mvn clean verify`, self-tests, empacotamento e smoke tests de instalação/removal em Linux e Windows, com JDK 21 e 25. O workflow `.github/workflows/release.yml` publica os artefactos e checksums quando uma tag `v*` é criada após a aprovação da branch.
 
-Compilar e executar:
+Não cries a tag `v1.0.0` enquanto os testes funcionais da versão final não estiverem aprovados.
 
-```bash
-./scripts/build.sh
-java -jar dist/jinit.jar --version
-java -jar dist/jinit.jar --help
-```
+## Geração dos projectos
 
-Instalação por utilizador:
+- Docker activo gera `application.yml`, `compose.yaml` e Dockerfile.
+- Docker desactivado gera `application.properties`; PostgreSQL, MySQL e Redis devem estar disponíveis externamente.
+- A aplicação gerada inclui Maven Wrapper para Unix e Windows.
+- Nunca partilhes nem comites `.env`; usa os scripts de bootstrap para gerar segredos locais.
 
-```bash
-./scripts/install.sh
-jinit --version
-```
-
-O instalador coloca o launcher em `~/.local/bin/jinit`, a app-image com runtime em `~/.local/lib/jinit/app` e acrescenta `~/.local/bin` ao `~/.bashrc` ou `~/.zshrc`. Se o tarball ainda não existir, tenta construí-lo com `scripts/package.sh` (JDK 21+ e `jpackage`). Depois da instalação, não precisas de Java separado no PATH. Para actualizar o terminal actual sem o fechar:
-
-```bash
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-Para remover:
-
-```bash
-./scripts/uninstall.sh
-```
-
-## Testes e pacotes Linux
-
-```bash
-./scripts/test.sh
-./scripts/package.sh
-```
-
-O empacotamento Linux cria:
-
-- `dist/jinit-0.7.0-SNAPSHOT-linux.tar.gz` — app-image Linux com runtime Java incluído.
-- `dist/jinit-0.7.0-SNAPSHOT-source.zip` — código-fonte, scripts e documentação.
-
-Extrair e executar o pacote Linux:
-
-```bash
-tar -xzf dist/jinit-0.7.0-SNAPSHOT-linux.tar.gz
-./jinit/bin/jinit --version
-```
-
-O tarball Linux e o ZIP Windows são específicos da plataforma/arquitectura em que foram construídos. Não copies a app-image Linux para Windows nem a app-image Windows para Linux.
-
-## Instalação dos projectos gerados
-
-- Com Docker activo, a configuração de aplicação é `src/main/resources/application.yml` e os serviços seleccionados são definidos em `compose.yaml`.
-- Sem Docker, a configuração de aplicação é `src/main/resources/application.properties`; PostgreSQL, MySQL e Redis devem estar disponíveis externamente.
-- A aplicação gerada inclui `mvnw` para Unix e `mvnw.cmd` para Windows.
-- No Windows, usa `jinit start .` para validar o projecto, preparar o ambiente e executar `mvnw.cmd`.
-- Nunca partilhes nem comites `.env`. Usa o script de bootstrap apropriado à plataforma para gerar segredos locais.
-
-A geração de projectos necessita de acesso à Internet. A escolha de Docker apenas gera a infraestrutura e a configuração; para validar a ligação real a PostgreSQL, MySQL ou Redis, os serviços têm de ser iniciados e testados no ambiente de destino.
+A geração consulta o Spring Initializr. A presença de um módulo no projecto não significa que integrações externas (pagamentos, SMTP, antivirus, KMS ou WebAuthn) estejam activas ou certificadas; configura o fornecedor e executa os testes de integração antes de produção.
