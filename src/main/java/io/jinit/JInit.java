@@ -748,7 +748,7 @@ public final class JInit {
     private static ProjectConfigBuilder configBuilder() { return new ProjectConfigBuilder(msg); }
 
     private static ProjectConfig interactiveConfig(Map<String, String> options, InitializrClient.Metadata metadata,
-                                                    String recommendedBoot) throws IOException {
+                                                    String recommendedBoot) throws IOException, InterruptedException {
         return configBuilder().interactiveConfig(options, metadata, recommendedBoot);
     }
     static void validateNonInteractiveOptions(Map<String, String> options) {
