@@ -38,6 +38,10 @@ if [[ ! -x "\$APP" ]]; then
   echo "Instalação JInit incompleta: launcher não encontrado." >&2
   exit 1
 fi
+if [[ "\${1:-}" == "update" ]]; then
+  shift
+  exec bash "$LIB/app/update.sh" "\$@"
+fi
 exec "\$APP" "\$@"
 LAUNCHER
 chmod 755 "$BIN/jinit"
