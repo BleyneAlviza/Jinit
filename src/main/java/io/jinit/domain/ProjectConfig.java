@@ -32,11 +32,29 @@ public record ProjectConfig(
         String springBootVersion,
         String projectLanguage,
         Set<String> selectedModules,
-        Set<String> selectedComponents) {
+        Set<String> selectedComponents,
+        Set<String> selectedPackages) {
 
     public ProjectConfig {
         selectedModules = selectedModules == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(selectedModules));
         selectedComponents = selectedComponents == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(selectedComponents));
+        selectedPackages = selectedPackages == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(selectedPackages));
+    }
+
+    /** Compatibility constructor for callers created before optional Spring Initializr packages. */
+    public ProjectConfig(String name, String packageName, String javaVersion, String architecture,
+                         String database, String securityProfile, boolean rateLimit, int rateLimitMaxRequests,
+                         Duration rateLimitWindow, Duration rateLimitBanDuration, boolean rateLimitFailOpen,
+                         int bcryptStrength, Path output, boolean docker, String authentication,
+                         String passwordEncoder, String loginIdentifier, boolean publicRegistration,
+                         Duration accessTokenTtl, Duration refreshTokenTtl, boolean rehashOnSuccess,
+                         String springBootVersion, String projectLanguage,
+                         Set<String> selectedModules, Set<String> selectedComponents) {
+        this(name, packageName, javaVersion, architecture, database, securityProfile, rateLimit,
+                rateLimitMaxRequests, rateLimitWindow, rateLimitBanDuration, rateLimitFailOpen,
+                bcryptStrength, output, docker, authentication, passwordEncoder, loginIdentifier,
+                publicRegistration, accessTokenTtl, refreshTokenTtl, rehashOnSuccess, springBootVersion,
+                projectLanguage, selectedModules, selectedComponents, Set.of());
     }
 
     /** Backward-compatible constructor for callers that provide a project language. */
