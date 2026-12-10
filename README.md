@@ -87,8 +87,8 @@ Exemplo não interactivo:
 jinit --lang pt create --non-interactive --name api \
   --package ao.demo.api --java 21 --spring-boot 4.2.0 \
   --project-language pt --architecture modular --db h2 \
-  --docker false --security-profile development --authentication jwt \\
-  --components controller,service,repository,dto,entity \\
+  --docker false --security-profile development --authentication jwt \
+  --components controller,service,repository,dto,entity \
   --modules payments,audit
 ```
 
