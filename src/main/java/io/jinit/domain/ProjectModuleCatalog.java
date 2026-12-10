@@ -1,0 +1,102 @@
+package io.jinit.domain;
+
+import io.jinit.i18n.Messages;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/** Registry for optional generated features and architecture building blocks. */
+public final class ProjectModuleCatalog {
+    public record Choice(String id, String titleKey, String descriptionKey) { }
+    private record Definition(Choice choice, Set<String> prerequisites, Set<String> dependencies,
+                              boolean requiresDatabase) { }
+
+    private static final List<Definition> MODULES = List.of(
+            new Definition(new Choice("payments", "module.payments.title", "module.payments.desc"), Set.of("webhooks", "idempotency"), Set.of("data-jpa"), true),
+            new Definition(new Choice("webhooks", "module.webhooks.title", "module.webhooks.desc"), Set.of(), Set.of(), false),
+            new Definition(new Choice("idempotency", "module.idempotency.title", "module.idempotency.desc"), Set.of(), Set.of("data-jpa"), true),
+            new Definition(new Choice("notifications", "module.notifications.title", "module.notifications.desc"), Set.of(), Set.of("mail"), false),
+            new Definition(new Choice("audit", "module.audit.title", "module.audit.desc"), Set.of(), Set.of(), false),
+            new Definition(new Choice("secure-uploads", "module.secure-uploads.title", "module.secure-uploads.desc"), Set.of(), Set.of(), false),
+            new Definition(new Choice("mfa-totp", "module.mfa-totp.title", "module.mfa-totp.desc"), Set.of(), Set.of(), false),
+            new Definition(new Choice("ssrf-protection", "module.ssrf-protection.title", "module.ssrf-protection.desc"), Set.of(), Set.of(), false),
+            new Definition(new Choice("password-breach-check", "module.password-breach-check.title", "module.password-breach-check.desc"), Set.of(), Set.of(), false),
+            new Definition(new Choice("field-encryption", "module.field-encryption.title", "module.field-encryption.desc"), Set.of(), Set.of(), false),
+            new Definition(new Choice("observability", "module.observability.title", "module.observability.desc"), Set.of(), Set.of("actuator"), false)
+    );
+
+    private static final List<Choice> COMPONENTS = List.of(
+            new Choice("controller", "component.controller.title", "component.controller.desc"),
+            new Choice("service", "component.service.title", "component.service.desc"),
+            new Choice("repository", "component.repository.title", "component.repository.desc"),
+            new Choice("entity", "component.entity.title", "component.entity.desc"),
+            new Choice("dto", "component.dto.title", "component.dto.desc"),
+            new Choice("mapper", "component.mapper.title", "component.mapper.desc"),
+            new Choice("exception", "component.exception.title", "component.exception.desc"),
+            new Choice("configuration", "component.configuration.title", "component.configuration.desc")
+    );
+
+    private static final Map<String, Definition> BY_ID = MODULES.stream()
+            .collect(java.util.stream.Collectors.toUnmodifiableMap(d -> d.choice().id(), d -> d));
+
+    private ProjectModuleCatalog() { }
+
+    public static List<Choice> moduleChoices(Messages messages) { return MODULES.stream().map(Definition::choice).toList(); }
+    public static List<Choice> componentChoices(Messages messages) { return COMPONENTS; }
+
+    public static Set<String> parse(String value) {
+        return parseValues(value, MODULES.stream().map(d -> d.choice().id()).collect(java.util.stream.Collectors.toSet()));
+    }
+    public static Set<String> parseComponents(String value) {
+        return parseValues(value, COMPONENTS.stream().map(Choice::id).collect(java.util.stream.Collectors.toSet()));
+    }
+    private static Set<String> parseValues(String value, Set<String> allowed) {
+        LinkedHashSet<String> selected = new LinkedHashSet<>();
+        if (value == null || value.isBlank() || value.strip().equalsIgnoreCase("none")) return Set.of();
+        for (String raw : value.split("[,;]")) {
+            String id = raw.strip().toLowerCase(Locale.ROOT);
+            if (id.isBlank() || id.equals("none")) continue;
+            if (!allowed.contains(id)) throw new IllegalArgumentException("Unknown selection: " + id);
+            selected.add(id);
+        }
+        return Set.copyOf(selected);
+    }
+
+    /** Adds required modules recursively (for example Payments -> Webhooks + Idempotency). */
+    public static Set<String> expand(Set<String> selected) {
+        LinkedHashSet<String> expanded = new LinkedHashSet<>();
+        if (selected != null) expanded.addAll(selected);
+        boolean changed;
+        do {
+            changed = false;
+            for (String id : List.copyOf(expanded)) {
+                Definition definition = BY_ID.get(id);
+                if (definition == null) throw new IllegalArgumentException("Unknown module: " + id);
+                for (String prerequisite : definition.prerequisites()) if (expanded.add(prerequisite)) changed = true;
+            }
+        } while (changed);
+        return Set.copyOf(expanded);
+    }
+
+    public static void validate(Set<String> modules, Set<String> components) {
+        for (String id : modules) if (!BY_ID.containsKey(id)) throw new IllegalArgumentException("Unknown module: " + id);
+        Set<String> allowed = COMPONENTS.stream().map(Choice::id).collect(java.util.stream.Collectors.toSet());
+        for (String id : components) if (!allowed.contains(id)) throw new IllegalArgumentException("Unknown component: " + id);
+    }
+
+    public static boolean requiresDatabase(Set<String> modules) {
+        return modules.stream().map(BY_ID::get).anyMatch(d -> d != null && d.requiresDatabase());
+    }
+    public static List<String> dependencies(Set<String> modules) {
+        LinkedHashSet<String> result = new LinkedHashSet<>();
+        for (String id : modules) {
+            Definition definition = BY_ID.get(id);
+            if (definition == null) throw new IllegalArgumentException("Unknown module: " + id);
+            result.addAll(definition.dependencies());
+        }
+        return new ArrayList<>(result);
+    }
+}
