@@ -2,6 +2,15 @@
 
 ## 1.0.0-SNAPSHOT — scaffold modular, internacionalização e actualizações
 
+### Complementos desta revisão
+- Adiciona selecção independente de pacotes adicionais do Spring Initializr através de --packages, com opções derivadas do catálogo da versão Boot escolhida, validação, dependências Maven e registo em jinit-manifest.json.
+- Reforça Payments: exige autenticação, recebe Idempotency-Key, associa a reserva ao utilizador autenticado e armazena apenas hash SHA-256 namespaced com inserção única atómica.
+- Reforça Webhooks: permite a rota pública só quando o módulo está seleccionado, valida HMAC-SHA256 e timestamp, exige ID de evento e persiste o ID e o hash do payload para deduplicação.
+- ProjectValidator verifica a presença dos ficheiros e contratos de segurança essenciais dos módulos Payments e Webhooks.
+- Acrescenta testes para selecção de pacotes, dependências, manifesto, autenticação de Payments, storage de idempotência, dependência persistente de Webhooks e rota pública condicional.
+- Documenta limites explícitos: ausência de adapter de pagamento, processamento/reconciliação de fornecedor, expiração e replay da resposta de idempotência; outros módulos avançados continuam scaffolds/contratos até integração.
+- README PT/EN, guia da CLI e documentos I18N/OWASP/SECURITY-SCOPE passam a descrever a branch 1.0 e os limites reais.
+
 ### Personalização do projecto
 - Separa a escolha da arquitectura da selecção de componentes e módulos funcionais.
 - Adiciona selecção de Controller, Service, Repository, Entity, DTO, Mapper, Exception e Configuration.
