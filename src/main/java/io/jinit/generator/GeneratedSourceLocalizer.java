@@ -112,6 +112,8 @@ public final class GeneratedSourceLocalizer {
         replaceNamed(mainRoot, "AuthService.java", "normalize(", "normalizar(");
         replaceNamed(mainRoot, "AuthService.java", "response(", "criarResposta(");
         replaceNamed(mainRoot, "AuthService.java", "toResponse(", "converterResposta(");
+        replaceNamed(mainRoot, "AuthService.java", "AuthService::toResponse", "AuthService::converterResposta");
+        replaceNamed(mainRoot, "AuthService.java", "AuthException::revoked", "AuthException::tokenRevogado");
         replaceNamed(mainRoot, "AuthService.java", "audit.registrationSucceeded(", "audit.registoConcluido(");
         replaceNamed(mainRoot, "AuthService.java", "audit.registrationRejected(", "audit.registoRejeitado(");
         replaceNamed(mainRoot, "AuthService.java", "audit.loginSucceeded(", "audit.sessaoIniciada(");
