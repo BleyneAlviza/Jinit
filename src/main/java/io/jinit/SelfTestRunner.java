@@ -152,6 +152,10 @@ final class SelfTestRunner {
                 require(runPowerShellSyntax(generatedRoot.resolve("scripts/bootstrap-env.ps1")), "generated PowerShell bootstrap syntax"); checks++;
                 require(runPowerShellSyntax(generatedRoot.resolve("scripts/rotate-jwt-keys.ps1")), "generated PowerShell key rotation syntax"); checks++;
                 require(runPowerShellSyntax(generatedRoot.resolve("scripts/package-project.ps1")), "generated PowerShell packaging syntax"); checks++;
+                String powershellArchiveScript = Files.readString(generatedRoot.resolve("scripts/package-project.ps1"));
+                require(powershellArchiveScript.contains("$name.StartsWith(\".env.\")")
+                                && powershellArchiveScript.contains("$name -ne \".env.example\""),
+                        "PowerShell source archive excludes .env secrets while retaining the example"); checks++;
             } else {
                 require(runBashSyntax(generatedRoot.resolve("scripts/bootstrap-env.sh")), "generated bootstrap shell syntax"); checks++;
                 require(runBashSyntax(generatedRoot.resolve("scripts/rotate-jwt-keys.sh")), "generated key rotation shell syntax"); checks++;
