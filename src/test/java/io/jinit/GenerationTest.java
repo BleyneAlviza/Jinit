@@ -2,6 +2,7 @@ package io.jinit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.jinit.domain.ProjectConfig;
 import java.nio.file.Path;
@@ -44,6 +45,24 @@ class GenerationTest {
         assertFalse(JInit.envExample(config).contains("DATABASE_PASSWORD"));
         assertTrue(JInit.dependenciesFor(config).contains("h2"));
         assertFalse(JInit.dependenciesFor(config).contains("postgresql"));
+    }
+
+    @Test
+    void dockerfileUsesTheSelectedJavaVersion() {
+        String dockerfile = ProjectTemplates.dockerfile(config("postgres", "standard", true, true, false));
+        assertTrue(dockerfile.contains("ARG JAVA_VERSION=21"), dockerfile);
+        assertTrue(dockerfile.contains("maven:3.9-eclipse-temurin-${JAVA_VERSION}"), dockerfile);
+        assertTrue(dockerfile.contains("eclipse-temurin:${JAVA_VERSION}-jre"), dockerfile);
+        assertFalse(dockerfile.contains("temurin-21"), dockerfile);
+    }
+
+    @Test
+    void dockerGenerationRejectsJava27UntilOfficialMavenImageExists() {
+        ProjectConfig java27 = new ProjectConfig("lumi", "lumi", "27", "layered", "postgres", "standard",
+                true, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."), true,
+                "none", "bcrypt", "email", false, Duration.ofMinutes(15), Duration.ofDays(7), true, "4.2.0", "en");
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> JInit.validate(java27));
+        assertTrue(error.getMessage().contains("Java 27"), error.getMessage());
     }
 
     @Test

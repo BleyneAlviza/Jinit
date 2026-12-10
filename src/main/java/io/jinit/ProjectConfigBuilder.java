@@ -394,11 +394,15 @@ final class ProjectConfigBuilder {
                 || !c.springBootVersion().matches("\\d+\\.\\d+\\.\\d+(?:[-.][A-Za-z0-9]+)*")) {
             throw new IllegalArgumentException(msg.get("error.invalidBootFormat", String.valueOf(c.springBootVersion())));
         }
+        int requestedJava;
         try {
-            int requestedJava = Integer.parseInt(c.javaVersion());
+            requestedJava = Integer.parseInt(c.javaVersion());
             if (requestedJava < 17 || requestedJava > 99) throw new NumberFormatException();
         } catch (NumberFormatException ex) {
             throw new IllegalArgumentException(msg.get("error.invalidJava"));
+        }
+        if (c.docker() && requestedJava >= 27) {
+            throw new IllegalArgumentException(msg.get("error.dockerJavaUnsupported", c.javaVersion()));
         }
         if (!ArchitectureOption.available().stream().anyMatch(option -> option.id().equals(c.architecture()))) {
             throw new IllegalArgumentException(msg.get("error.invalidArchitecture", c.architecture()));

@@ -11,3 +11,9 @@ SPRING_PROFILES_ACTIVE=docker ./mvnw spring-boot:run
 O Compose disponibiliza serviços de apoio, como PostgreSQL e Redis quando necessários. A geração não exige contentores em execução. A aplicação deve ser iniciada depois de os serviços estarem saudáveis.
 
 Os mapeamentos de portas são publicados em loopback por padrão para os serviços de dados. Não exponha PostgreSQL ou Redis directamente à Internet. Para testar a API por telefone na mesma rede Wi-Fi, inicie a aplicação no computador e aceda ao IP LAN do computador na porta da API; não exponha portas de base de dados ao telefone.
+
+## Imagem de compilação
+
+O `Dockerfile` usa `ARG JAVA_VERSION` com a versão Java escolhida para o projecto e as imagens oficiais `maven:3.9-eclipse-temurin-${JAVA_VERSION}` e `eclipse-temurin:${JAVA_VERSION}-jre`. As imagens estão disponíveis para Java 17, 21 e 25. A geração com Docker para Java 27 é recusada enquanto não existir a imagem Maven oficial correspondente; gere o projecto sem Docker ou escolha Java 25.
+
+O `Dockerfile` executa o build dentro da imagem e arranca a aplicação com um utilizador sem privilégios. O Compose gerado disponibiliza apenas serviços de apoio (PostgreSQL/Redis) e publica as portas em loopback; a aplicação corre no host ou noutro contentor gerido separadamente.

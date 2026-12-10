@@ -112,19 +112,20 @@ final class ProjectTemplates {
                 : "# Construir: docker build -t app-local .";
         return """
             %s
-            FROM maven:3.9-eclipse-temurin-21 AS build
+            ARG JAVA_VERSION=%s
+            FROM maven:3.9-eclipse-temurin-${JAVA_VERSION} AS build
             WORKDIR /workspace
             COPY . .
             RUN mvn -q -DskipTests package
 
-            FROM eclipse-temurin:21-jre-jammy AS runtime
+            FROM eclipse-temurin:${JAVA_VERSION}-jre AS runtime
             WORKDIR /app
             RUN groupadd --system app && useradd --system --gid app app
             COPY --from=build /workspace/target/*.jar app.jar
             USER app
             EXPOSE 8080
             ENTRYPOINT ["java", "-jar", "/app/app.jar"]
-            """.formatted(build);
+            """.formatted(build, c.javaVersion());
     }
 
     static String dockerignore() { return """
