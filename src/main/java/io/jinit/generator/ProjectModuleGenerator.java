@@ -256,6 +256,9 @@ public final class ProjectModuleGenerator {
                             @RequestHeader("X-Webhook-Signature") String signature,
                             @RequestHeader("X-Webhook-Event-Id") String eventId,
                             @RequestBody String payload) {
+                        if (eventId == null || eventId.isBlank() || eventId.length() > 160) {
+                            return ResponseEntity.badRequest().build();
+                        }
                         if (!verifier.%s(timestamp, payload, signature)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
                         eventStore.%s(eventId, payload);
                         return ResponseEntity.accepted().build();
