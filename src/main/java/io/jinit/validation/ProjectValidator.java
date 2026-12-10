@@ -80,6 +80,9 @@ public final class ProjectValidator {
                 java.util.Map.entry("payments", "modules/payments/api/PaymentController.java"),
                 java.util.Map.entry("webhooks", "modules/webhooks/WebhookController.java"),
                 java.util.Map.entry("idempotency", "modules/idempotency/IdempotencyService.java"),
+                java.util.Map.entry("account-recovery", "modules/accountrecovery/AccountRecoveryService.java"),
+                java.util.Map.entry("resource-ownership", "modules/authorization/ResourceOwnershipPolicy.java"),
+                java.util.Map.entry("supply-chain-security", "../.github/workflows/security.yml"),
                 java.util.Map.entry("notifications", "modules/notifications/NotificationService.java"),
                 java.util.Map.entry("audit", "modules/audit/AuditTrail.java"),
                 java.util.Map.entry("secure-uploads", "modules/uploads/UploadPolicy.java"),
@@ -92,7 +95,11 @@ public final class ProjectValidator {
         for (String selected : config.selectedModules()) {
             String relative = modules.get(selected);
             if (relative == null) throw new IOException("Módulo seleccionado desconhecido: " + selected);
-            Path expected = selected.equals("observability") ? root.resolve("docs/modules/OBSERVABILITY.md") : javaRoot.resolve(relative);
+            Path expected = switch (selected) {
+                case "observability" -> root.resolve("docs/modules/OBSERVABILITY.md");
+                case "supply-chain-security" -> root.resolve(".github/workflows/security.yml");
+                default -> javaRoot.resolve(relative);
+            };
             requireFile(expected, "");
         }
         java.util.Map<String, String> components = java.util.Map.of(
