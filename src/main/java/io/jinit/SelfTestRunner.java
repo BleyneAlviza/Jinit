@@ -57,6 +57,24 @@ final class SelfTestRunner {
         require(compose(new ProjectConfig("demo-api", "ao.demo.api", "21", "layered", "none", "standard",
                 false, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."))).isEmpty(),
                 "no compose file when Docker is disabled"); checks++;
+
+        ProjectConfig mysqlNoDocker = new ProjectConfig("mysql-api", "ao.demo.api", "21", "layered", "mysql", "standard",
+                true, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."), false);
+        List<String> mysqlDependencies = dependenciesFor(mysqlNoDocker);
+        require(mysqlDependencies.contains("data-jpa") && mysqlDependencies.contains("mysql"),
+                "MySQL adds JPA and the Spring Initializr MySQL connector dependency"); checks++;
+        String mysqlProperties = ProjectTemplates.applicationProperties(mysqlNoDocker);
+        require(mysqlProperties.contains("spring.datasource.url=${DATABASE_URL:jdbc:mysql://localhost:3306/app_db}")
+                        && mysqlProperties.contains("spring.jpa.open-in-view=false"),
+                "MySQL without Docker uses application.properties with secure datasource defaults"); checks++;
+
+        ProjectConfig mysqlDocker = new ProjectConfig("mysql-api", "ao.demo.api", "21", "layered", "mysql", "standard",
+                true, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, Path.of("."), true);
+        String mysqlDockerProfile = applicationDockerYml(mysqlDocker);
+        require(mysqlDockerProfile.indexOf("spring:") == mysqlDockerProfile.lastIndexOf("spring:")
+                        && mysqlDockerProfile.contains("jdbc:mysql://mysql:3306/app_db")
+                        && mysqlDockerProfile.contains("  data:\\n    redis:"),
+                "MySQL with Docker and Redis emits a single valid Spring YAML root"); checks++;
         require(configBuilder.profileDefaults("strict").maxRequests() == 60, "strict profile defaults"); checks++;
         require(configBuilder.parseDuration("30s", "test").equals(Duration.ofSeconds(30)), "duration parser"); checks++;
         require(configBuilder.parseBoolean("yes", "test") && !configBuilder.parseBoolean("false", "test"), "strict boolean parser"); checks++;
