@@ -12,6 +12,8 @@ import io.jinit.domain.SecurityProfile;
 import io.jinit.diagnostics.Doctor;
 import io.jinit.generator.ArchitectureGenerator;
 import io.jinit.generator.AuthenticationGenerator;
+import io.jinit.generator.ProjectModuleGenerator;
+import io.jinit.generator.ScaffoldComponentGenerator;
 import io.jinit.infrastructure.initializr.InitializrClient;
 import io.jinit.infrastructure.initializr.InitializrMetadataService;
 import io.jinit.i18n.Language;
@@ -798,6 +800,8 @@ public final class JInit {
             write(javaRoot.resolve("modules/system/dto/ExampleRequest.java"), exampleRequest(c.packageName()));
         }
         ArchitectureGenerator.apply(c, root);
+        ScaffoldComponentGenerator.apply(c, root);
+        ProjectModuleGenerator.apply(c, root);
         AuthenticationGenerator.apply(c, root);
         write(testRoot.resolve("config/security/JwtKeyRotationTest.java"), jwtRotationTest(c.packageName()));
         write(testRoot.resolve("architecture/SecurityBaselineStructureTest.java"), securityStructureTest(c.packageName(), rateLimitClassName(c), c.usesRedis(), "\"" + c.architecture() + "\""));
