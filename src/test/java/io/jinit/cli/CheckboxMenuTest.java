@@ -17,7 +17,7 @@ class CheckboxMenuTest {
     @Test
     void dynamicPackageChoicesDisplayTheirSpringInitializrIds() throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        Console console = new Console(new ByteArrayInputStream("1\\n".getBytes(StandardCharsets.UTF_8)),
+        Console console = new Console(new ByteArrayInputStream("1\n".getBytes(StandardCharsets.UTF_8)),
                 new PrintStream(output, true, StandardCharsets.UTF_8));
         CheckboxMenu menu = new CheckboxMenu(console, new Messages(Language.EN));
         Set<String> chosen = menu.select("Packages", List.of(
