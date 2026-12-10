@@ -31,6 +31,7 @@ class ProjectModuleGeneratorTest {
         String paymentService = Files.readString(base.resolve("payments/application/PaymentService.java"));
         String paymentController = Files.readString(base.resolve("payments/api/PaymentController.java"));
         String idempotencyService = Files.readString(base.resolve("idempotency/IdempotencyService.java"));
+        String idempotencyEntity = Files.readString(base.resolve("idempotency/IdempotencyRecord.java"));
         String webhook = Files.readString(base.resolve("webhooks/WebhookSignatureVerifier.java"));
         assertTrue(gateway.contains("iniciarPagamento"));
         assertTrue(gateway.contains("Porta do fornecedor:"));
@@ -39,9 +40,15 @@ class ProjectModuleGeneratorTest {
         assertTrue(paymentService.contains("idempotency.reservar(\"payments:\" + authenticatedSubject, idempotencyKey)"));
         assertTrue(paymentService.contains("Chave de idempotência já utilizada"));
         assertTrue(paymentController.contains("@RequestHeader(\"Idempotency-Key\")"));
+        assertTrue(paymentController.contains("Principal principal"));
+        assertTrue(paymentController.contains("principal.getName()"));
         assertTrue(idempotencyService.contains("repository.saveAndFlush"));
         assertTrue(idempotencyService.contains("MessageDigest.getInstance(\"SHA-256\")"));
         assertTrue(idempotencyService.contains("namespace + \":\" + key"));
+        assertTrue(idempotencyService.contains("Só é armazenado um hash SHA-256 com namespace"));
+        assertTrue(idempotencyService.contains("A-Za-z0-9._~-"));
+        assertTrue(idempotencyEntity.contains("idempotency_key_hash"));
+        assertFalse(idempotencyEntity.contains("private String key;"));
         assertTrue(idempotencyService.contains("DataIntegrityViolationException"));
         assertTrue(idempotencyService.contains("Não coloques uma transacção externa"));
         String paymentRequest = Files.readString(base.resolve("payments/domain/PaymentRequest.java"));
