@@ -1,4 +1,4 @@
-# OWASP coverage — JInit 0.7.0-SNAPSHOT
+# OWASP coverage — JInit 1.0.0-SNAPSHOT
 
 This matrix describes the generated Spring Boot API baseline when the corresponding JInit options are enabled. It is not a certification, penetration-test report, or guarantee that an application built on top of the starter is secure.
 
@@ -23,6 +23,23 @@ This matrix describes the generated Spring Boot API baseline when the correspond
 | Secrets | Random local secret bootstrap, .env exclusion, Unix mode 600, Windows user-only ACL and JWT key-rotation scripts | IMPLEMENTED FOR LOCAL DEVELOPMENT | Production should use a dedicated secret manager; never commit, share or bake .env into images |
 | Dependency vulnerabilities | Maven dependency versions and build tests | NOT A VULNERABILITY SCAN | No automated CVE/SCA gate, SBOM generation or dependency policy is currently included |
 | Security verification | Generated authentication, authorization, JWT-negative, refresh-rotation and structural regression tests | PARTIAL | Tests are not SAST, DAST, fuzzing, load testing or an independent penetration test |
+| Payments | Authenticated payment endpoint; required Idempotency-Key; subject-scoped SHA-256 key digest and atomic unique insert; fail-closed unconfigured gateway | PARTIAL / SAFE SCAFFOLD | No provider adapter, server-to-server confirmation, reconciliation, expiry/retention, request fingerprint or original-response replay |
+| Webhooks | Optional public callback route only when module selected; HMAC-SHA256 constant-time comparison, five-minute timestamp window, required event ID, persistent event ID and payload hash | PARTIAL / SECURITY SCAFFOLD | Confirm provider signing format; implement provider event processing, business effects and payment reconciliation. Generic timestamp.payload is not universal |
+| Idempotency | Validates key/namespace, stores only SHA-256 namespaced digest and uses a unique database insert to prevent concurrent duplicate reservation | PARTIAL | No expiry/cleanup, request fingerprint, response storage or replay. It is not a complete financial HTTP idempotency implementation |
+| Account recovery | Strong random one-time token generation, SHA-256 hash storage and consumption contract | PARTIAL | No email/SMS delivery, channel verification, abuse throttling or final password-reset workflow |
+| Resource ownership / IDOR | Ownership policy contract and checklist | GUIDANCE / CONTRACT | Does not enforce resource ownership automatically; application must load owner from persistence and apply checks in every resource use case |
+| Notifications | Channel abstraction and development adapter | SCAFFOLD | SMTP, SMS, WhatsApp and provider delivery require real adapters and credential handling |
+| Audit | Structured audit event contract/adapter with sensitive-data warnings | PARTIAL | Central immutable storage, retention, alerting and SIEM export are deployment work |
+| Secure uploads | Upload policy starter contract | SCAFFOLD | Content-based MIME detection, size enforcement, storage outside webroot, random names, malware scanning and access controls must be completed |
+| MFA TOTP | Provider/verification interfaces | CONTRACT ONLY | Provisioning, RFC 6238 verification, replay prevention, recovery codes and enforcement are not complete |
+| WebAuthn | Credential/challenge persistence contracts and model | CONTRACT ONLY | Full FIDO ceremony, RP ID/origin validation, attestation and signature validation require a vetted implementation |
+| SSRF protection | Initial exact-host allowlist contract | PARTIAL | DNS rebinding, private/reserved IPs, IPv6, redirects and destination pinning are not fully handled |
+| Password breach check | Provider interface | CONTRACT ONLY | Integrate a vetted privacy-preserving breach-check provider; never submit or log plaintext passwords |
+| Field encryption | Field encryption provider contract | CONTRACT ONLY | Authenticated encryption, envelope encryption, KMS/Vault, key rotation and migrations are not implemented end-to-end |
+| Observability | Actuator dependency and module documentation | BASELINE / PARTIAL | Metrics, traces, centralized logs, alerts, dashboards and retention require operational integration |
+| Supply chain | Generated Gitleaks, CodeQL, Trivy, CycloneDX SBOM and Dependabot workflow files | IMPLEMENTED IN GENERATED PROJECT | Does not enable repository 2FA, branch protection, mandatory reviews, secret-scope policy, artifact signing or penetration testing |
+| Optional Spring Initializr packages | User-selected additional packages validated against the selected version catalog and recorded in manifest | IMPLEMENTED IN GENERATOR | Package compatibility/transitive behaviour still needs the generated project build and application-level tests |
+
 
 ## Important design notes
 
@@ -31,6 +48,9 @@ This matrix describes the generated Spring Boot API baseline when the correspond
 - The rate limiter deliberately uses the TCP peer address instead of blindly trusting X-Forwarded-For. Behind a reverse proxy, configure and validate trusted-proxy handling before relying on client-IP limits.
 - The default CORS origins are development values. A production deployment must set the exact allowed origins.
 - An application that adds file uploads, URL fetching, HTML rendering, multi-tenancy or business-specific resources needs additional controls for those features.
+- Payments, Webhooks and Idempotency deliberately generate fail-safe starter code, not a payment-provider integration. An HTTP 202 from a signed webhook means that the callback was accepted/stored, not that a payment has been reconciled or settled.
+- The public webhook route is added only when Webhooks is selected. It remains protected by HMAC verification, timestamp validation and unique event IDs; verify the signing scheme against the chosen provider.
+- Payment idempotency is scoped to the authenticated subject and stores only a SHA-256 digest. Add expiry, request fingerprinting and response replay before treating it as a complete financial idempotency system.
 
 ## Evidence boundary
 
