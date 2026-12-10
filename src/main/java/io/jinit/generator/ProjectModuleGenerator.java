@@ -38,6 +38,7 @@ public final class ProjectModuleGenerator {
         write(base.resolve("domain/PaymentRequest.java"), """
                 package %s.domain;
                 import jakarta.validation.constraints.NotBlank;
+                import jakarta.validation.constraints.NotNull;
                 import jakarta.validation.constraints.Pattern;
                 import jakarta.validation.constraints.Positive;
                 import jakarta.validation.constraints.Size;
@@ -322,26 +323,44 @@ public final class ProjectModuleGenerator {
                 import jakarta.persistence.Column;
                 import jakarta.persistence.Entity;
                 import jakarta.persistence.Id;
+                import jakarta.persistence.Lob;
                 import jakarta.persistence.Table;
+                import jakarta.persistence.Version;
                 import java.time.Instant;
                 /** Credential material is sensitive; store public-key material only and encrypt metadata where appropriate. */
                 @Entity
                 @Table(name = "webauthn_credentials")
                 public class WebAuthnCredential {
                     @Id
-                    @Column(nullable = false, length = 128)
+                    @Column(nullable = false, length = 2048)
                     private String credentialId;
                     @Column(nullable = false, length = 120)
                     private String subjectId;
+                    @Lob
+                    @Column(name = "public_key_cose", nullable = false)
+                    private byte[] publicKeyCose;
+                    @Column(name = "sign_count", nullable = false)
+                    private long signCount;
+                    @Version
+                    private long version;
                     @Column(nullable = false)
                     private Instant createdAt = Instant.now();
                     protected WebAuthnCredential() { }
-                    public WebAuthnCredential(String credentialId, String subjectId) {
+                    public WebAuthnCredential(String credentialId, String subjectId, byte[] publicKeyCose, long signCount) {
+                        if (credentialId == null || credentialId.isBlank() || subjectId == null || subjectId.isBlank()
+                                || publicKeyCose == null || publicKeyCose.length == 0 || signCount < 0) {
+                            throw new IllegalArgumentException("Invalid WebAuthn credential data");
+                        }
                         this.credentialId = credentialId;
                         this.subjectId = subjectId;
+                        this.publicKeyCose = publicKeyCose.clone();
+                        this.signCount = signCount;
                     }
                     public String getCredentialId() { return credentialId; }
                     public String getSubjectId() { return subjectId; }
+                    public byte[] getPublicKeyCose() { return publicKeyCose == null ? null : publicKeyCose.clone(); }
+                    public long getSignCount() { return signCount; }
+                    public long getVersion() { return version; }
                     public Instant getCreatedAt() { return createdAt; }
                 }
                 """.formatted(basePackage));
