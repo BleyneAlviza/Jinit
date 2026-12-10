@@ -60,6 +60,16 @@ class ProjectModuleDependencyTest {
     }
 
     @Test
+    void standaloneWebhookModuleCannotBeGeneratedWithoutPersistentDatabase() {
+        ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
+        ProjectConfig config = builder.configFromOptions(Map.of(
+                "--modules", "webhooks",
+                "--db", "none",
+                "--authentication", "none"), "21", "4.2.0");
+        assertThrows(IllegalArgumentException.class, () -> builder.validate(config));
+    }
+
+    @Test
     void paymentModuleCannotBeGeneratedWithoutPersistentDatabase() {
         ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
         ProjectConfig config = builder.configFromOptions(Map.of(
