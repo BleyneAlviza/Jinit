@@ -160,7 +160,8 @@ public final class ProjectModuleGenerator {
                         if (secret == null || secret.isBlank() || timestamp == null || payload == null || signature == null) return false;
                         try {
                             long seconds = Long.parseLong(timestamp);
-                            if (Math.abs(Instant.now().getEpochSecond() - seconds) > 300) return false;
+                            long now = Instant.now().getEpochSecond();
+                            if (seconds < now - 300 || seconds > now + 300) return false;
                             Mac mac = Mac.getInstance("HmacSHA256");
                             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
                             byte[] expected = mac.doFinal((timestamp + "." + payload).getBytes(StandardCharsets.UTF_8));
@@ -171,6 +172,63 @@ public final class ProjectModuleGenerator {
                     }
                 }
                 """.formatted(basePackage, pt ? "verificar" : "verify"));
+        write(base.resolve("WebhookEvent.java"), """
+                package %s;
+                import jakarta.persistence.Column;
+                import jakarta.persistence.Entity;
+                import jakarta.persistence.Id;
+                import jakarta.persistence.Table;
+                import java.time.Instant;
+                @Entity
+                @Table(name = "jinit_webhook_events")
+                public class WebhookEvent {
+                    @Id @Column(name = "event_id", nullable = false, length = 160)
+                    private String eventId;
+                    @Column(name = "payload_sha256", nullable = false, length = 64)
+                    private String payloadSha256;
+                    @Column(name = "received_at", nullable = false)
+                    private Instant receivedAt = Instant.now();
+                    protected WebhookEvent() { }
+                    public WebhookEvent(String eventId, String payloadSha256) {
+                        this.eventId = eventId;
+                        this.payloadSha256 = payloadSha256;
+                    }
+                    public String getEventId() { return eventId; }
+                    public String getPayloadSha256() { return payloadSha256; }
+                    public Instant getReceivedAt() { return receivedAt; }
+                }
+                """.formatted(basePackage));
+        write(base.resolve("WebhookEventRepository.java"), """
+                package %s;
+                import org.springframework.data.jpa.repository.JpaRepository;
+                public interface WebhookEventRepository extends JpaRepository<WebhookEvent, String> { }
+                """.formatted(basePackage));
+        write(base.resolve("WebhookEventStore.java"), """
+                package %s;
+                import java.nio.charset.StandardCharsets;
+                import java.security.MessageDigest;
+                import org.springframework.dao.DataIntegrityViolationException;
+                import org.springframework.stereotype.Service;
+                @Service
+                public class WebhookEventStore {
+                    private final WebhookEventRepository repository;
+                    public WebhookEventStore(WebhookEventRepository repository) { this.repository = repository; }
+                    /** Stores only the event ID and payload hash; never persists provider payloads or personal data. */
+                    public boolean %s(String eventId, String payload) {
+                        if (eventId == null || eventId.isBlank() || eventId.length() > 160 || payload == null) return false;
+                        try {
+                            byte[] digest = MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8));
+                            String hash = java.util.HexFormat.of().formatHex(digest);
+                            repository.saveAndFlush(new WebhookEvent(eventId, hash));
+                            return true;
+                        } catch (DataIntegrityViolationException duplicate) {
+                            return false;
+                        } catch (java.security.NoSuchAlgorithmException impossible) {
+                            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+                        }
+                    }
+                }
+                """.formatted(basePackage, pt ? "registarEvento" : "registerEvent"));
         write(base.resolve("WebhookController.java"), """
                 package %s;
                 import org.springframework.http.HttpStatus;
@@ -186,19 +244,25 @@ public final class ProjectModuleGenerator {
                 @RequestMapping("/api/webhooks")
                 public class WebhookController {
                     private final WebhookSignatureVerifier verifier;
-                    public WebhookController(WebhookSignatureVerifier verifier) { this.verifier = verifier; }
+                    private final WebhookEventStore eventStore;
+                    public WebhookController(WebhookSignatureVerifier verifier, WebhookEventStore eventStore) {
+                        this.verifier = verifier;
+                        this.eventStore = eventStore;
+                    }
 
                     @PostMapping("/inbound")
                     public ResponseEntity<Void> %s(
                             @RequestHeader("X-Webhook-Timestamp") String timestamp,
                             @RequestHeader("X-Webhook-Signature") String signature,
+                            @RequestHeader("X-Webhook-Event-Id") String eventId,
                             @RequestBody String payload) {
                         if (!verifier.%s(timestamp, payload, signature)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-                        // Persist the event idempotently and reconcile with the provider server-to-server.
+                        eventStore.%s(eventId, payload);
                         return ResponseEntity.accepted().build();
                     }
                 }
-                """.formatted(basePackage, pt ? "receber" : "receive", pt ? "verificar" : "verify"));
+                """.formatted(basePackage, pt ? "receber" : "receive",
+                pt ? "verificar" : "verify", pt ? "registarEvento" : "registerEvent"));
     }
 
     private static void idempotency(String p, Path root, boolean pt) throws IOException {
