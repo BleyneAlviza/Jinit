@@ -10,7 +10,7 @@ Principle: **Secure by default. Configurable by design. Understandable and maint
 |---|---|
 | Spring Initializr | Official metadata, Boot-version-specific dependency catalog and ZIP generation |
 | CLI language | Portuguese and English with persistent preference |
-| Generated project language | Portuguese or English documentation and agent instructions |
+| Generated project language | Portuguese or English scaffold comments, documentation and app-specific method names |
 | Java toolchain | Detect installed JDKs, list releases, install through SDKMAN and pin per project |
 | Spring Boot versions | Live supported versions and Initializr default recommendation |
 | Architectures | Layered, Hexagonal, Clean and Modular |
@@ -21,7 +21,7 @@ Principle: **Secure by default. Configurable by design. Understandable and maint
 | Diagnostics and startup | `doctor`, `doctor --fix`, `verify`, `start` and `self-test` |
 | Installation | Linux/Windows app-images with bundled runtime, per-user PATH installation and source archive |
 
-MFA, password recovery, email verification, OAuth2/OIDC and `jinit update` are not implemented.
+MFA TOTP and WebAuthn currently generate starter contracts, not complete protocol implementations. Password recovery, email verification and OAuth2/OIDC are not included. `jinit update` updates an installed app from the latest GitHub Release.
 
 ## Requirements
 
@@ -77,7 +77,7 @@ Installation is user-scoped through SDKMAN. JInit does not use `sudo` or replace
 jinit --lang en create
 ```
 
-The wizard lists supported Java and Spring Boot versions, marks recommendations, and identifies the installed JDK. You remain free to choose another compatible version. CLI interface language (`--lang`) is independent from generated documentation language (`--project-language`). Java package names, folders, class names and technical identifiers remain in English by Java ecosystem convention.
+The wizard lists supported Java and Spring Boot versions, marks recommendations, and identifies the installed JDK. You remain free to choose another compatible version. CLI interface language (`--lang`) is independent from generated code/documentation language (`--project-language`). In `pt` projects, JInit-owned scaffold methods and comments are generated in Portuguese; in `en` projects, they are generated in English. Packages, folders, classes, module IDs, options and security attributes remain in English. Java/Spring/JPA framework methods and library contracts also remain in English for compatibility.
 
 Non-interactive example:
 
@@ -85,8 +85,20 @@ Non-interactive example:
 jinit --lang en create --non-interactive --name api \
   --package ao.demo.api --java 21 --spring-boot 4.2.0 \
   --project-language en --architecture modular --db h2 \
-  --docker false --security-profile development --authentication jwt
+  --docker false --security-profile development --authentication jwt \\
+  --components controller,service,repository,dto,entity \\
+  --modules payments,audit
 ```
+
+### Selectable building blocks and modules
+
+The architecture (Layered, Hexagonal, Clean or Modular) defines the overall organization. Separately, choose the building blocks to generate: `controller`, `service`, `repository`, `entity`, `dto`, `mapper`, `exception` and `configuration`.
+
+You can also select functional modules: `payments`, `webhooks`, `idempotency`, `notifications`, `audit`, `secure-uploads`, `mfa-totp`, `webauthn`, `ssrf-protection`, `password-breach-check`, `field-encryption` and `observability`. JInit resolves known prerequisites and dependencies, validates the choices and records them in `jinit-manifest.json`. For example, `payments` automatically enables `webhooks` and `idempotency`, requires a database and adds JPA.
+
+Use `--components` and `--modules` in non-interactive mode, with comma-separated IDs. Technical module terms and security attributes intentionally remain in English.
+
+**Important limits:** payment, WebAuthn, MFA, upload, SSRF, encryption and breached-password modules provide starter scaffolds/contracts. They do not replace provider integration and validation, atomic storage, antivirus, KMS or a complete protocol implementation. The generated payment gateway fails safely until configured; it never reports a charge as successful by default.
 
 Check `jinit versions` for the current Spring Boot catalog rather than assuming the example version remains the default.
 
