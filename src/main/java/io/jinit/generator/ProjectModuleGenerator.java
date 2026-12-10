@@ -527,7 +527,7 @@ public final class ProjectModuleGenerator {
                       contents: read
                     steps:
                       - uses: actions/checkout@v7
-                      - uses: aquasecurity/trivy-action@0.36.0
+                      - uses: aquasecurity/trivy-action@v0.36.0
                         with:
                           scan-type: fs
                           scan-ref: .
@@ -543,7 +543,7 @@ public final class ProjectModuleGenerator {
                           path: trivy-results.sarif
                       - name: Generate CycloneDX SBOM
                         if: always()
-                        uses: aquasecurity/trivy-action@0.36.0
+                        uses: aquasecurity/trivy-action@v0.36.0
                         with:
                           scan-type: fs
                           scan-ref: .
