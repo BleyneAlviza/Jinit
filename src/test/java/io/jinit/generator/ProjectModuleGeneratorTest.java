@@ -36,7 +36,7 @@ class ProjectModuleGeneratorTest {
         assertTrue(gateway.contains("Porta do fornecedor:"));
         assertFalse(gateway.contains("Provider port:"));
         assertTrue(payment.contains("throw new IllegalStateException"));
-        assertTrue(paymentService.contains("idempotency.reservar(\"payments\", idempotencyKey)"));
+        assertTrue(paymentService.contains("idempotency.reservar(\"payments:\" + authenticatedSubject, idempotencyKey)"));
         assertTrue(paymentService.contains("Chave de idempotência já utilizada"));
         assertTrue(paymentController.contains("@RequestHeader(\"Idempotency-Key\")"));
         assertTrue(idempotencyService.contains("repository.saveAndFlush"));
