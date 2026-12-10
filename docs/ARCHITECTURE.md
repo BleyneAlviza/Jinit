@@ -5,7 +5,7 @@ O JInit fornece templates para `layered`, `hexagonal`, `clean` e `modular`.
 - Layered: separa apresentação, serviços e persistência em módulos/pacotes.
 - Hexagonal: demonstra portas de entrada/saída e adaptadores para o caso de exemplo de health.
 - Clean: separa domínio, casos de uso, apresentação e infraestrutura para o caso de exemplo.
-- Modular: organiza funcionalidades em módulos com APIs públicas explícitas.
+- Modular: monolito Maven único organizado por packages (não JPMS; ver `docs/MODULAR.md`).
 
 **Fronteiras de autenticação:** nas arquitecturas Hexagonal e Clean, os modelos `AppUser` e `RefreshToken` são classes de domínio puras, sem anotações JPA ou Spring. As portas de saída `UserRepository` e `RefreshTokenRepository` vivem em `application.port.out`; as entidades JPA, repositórios Spring Data e adaptadores de persistência ficam na infraestrutura. Os controladores dependem de serviços de aplicação, nunca de repositórios. O teste estrutural gerado verifica que o domínio não importa JPA/Spring e que a aplicação não importa a infraestrutura. Layered e Modular mantêm os modelos JPA dentro dos respectivos módulos, por serem estilos mais orientados a camadas.
 

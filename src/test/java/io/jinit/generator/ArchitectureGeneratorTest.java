@@ -52,6 +52,12 @@ class ArchitectureGeneratorTest {
         ArchitectureGenerator.apply(config("modular"), temp);
         Path base = temp.resolve("src/main/java/ao/demo/api");
         assertTrue(Files.exists(base.resolve("shared/SharedKernel.java")));
+        String sharedKernel = Files.readString(base.resolve("shared/SharedKernel.java"));
+        assertTrue(sharedKernel.contains("não é JPMS"), sharedKernel);
+        try (var paths = Files.walk(temp)) {
+            assertTrue(paths.noneMatch(path -> path.getFileName().toString().equals("module-info.java")),
+                    "modular architecture must not pretend to be JPMS");
+        }
         assertFalse(Files.exists(base.resolve("modules/users")));
         assertFalse(Files.exists(base.resolve("modules/authentication")));
         assertFalse(Files.exists(base.resolve("modules/notifications")));

@@ -193,7 +193,8 @@ public final class ArchitectureGenerator {
         write(javaRoot.resolve("shared/SharedKernel.java"), """
                 package %s.shared;
 
-                /** Tipos partilhados; os módulos funcionais são escolhidos separadamente no assistente. */
+                /** Tipos partilhados; os módulos funcionais são escolhidos separadamente no assistente.
+                 *  Arquitectura modular por packages num único módulo Maven; não é JPMS (sem module-info). */
                 public final class SharedKernel {
                     private SharedKernel() {}
                 }

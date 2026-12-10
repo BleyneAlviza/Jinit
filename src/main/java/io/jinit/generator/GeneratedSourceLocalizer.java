@@ -14,6 +14,7 @@ public final class GeneratedSourceLocalizer {
             Map.entry("Marca a fronteira de composição; HealthService é injectado pela porta de entrada.", "Marks the composition boundary; HealthService is injected through the inbound port."),
             Map.entry("Exemplo de adaptador de infraestrutura; a regra de negócio não depende dele.", "Infrastructure adapter example; business rules do not depend on it."),
             Map.entry("Tipos partilhados; os módulos funcionais são escolhidos separadamente no assistente.", "Shared types; functional modules are selected separately in the wizard."),
+            Map.entry("Arquitectura modular por packages num único módulo Maven; não é JPMS (sem module-info).", "Package-modular architecture in a single Maven module; not JPMS (no module-info)."),
             Map.entry("Exemplo mínimo de endpoint; substitui-o pela regra de negócio real.", "Minimal endpoint example; replace it with real business logic."),
             Map.entry("Serviço de exemplo; mantém a lógica de aplicação fora do controller.", "Example service; keep application logic outside the controller."),
             Map.entry("Contrato de acesso a dados: liga-o à tecnologia de persistência escolhida.", "Data-access contract: connect it to the selected persistence technology."),
