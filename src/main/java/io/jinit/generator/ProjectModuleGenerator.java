@@ -18,6 +18,9 @@ public final class ProjectModuleGenerator {
                 case "payments" -> payments(p, root, pt);
                 case "webhooks" -> webhooks(p, root, pt);
                 case "idempotency" -> idempotency(p, root, pt);
+                case "account-recovery" -> accountRecovery(p, root, pt);
+                case "resource-ownership" -> resourceOwnership(p, root, pt);
+                case "supply-chain-security" -> supplyChainSecurity(root, pt);
                 case "notifications" -> notifications(p, root, pt);
                 case "audit" -> audit(p, root, pt);
                 case "secure-uploads" -> uploads(p, root, pt);
@@ -313,6 +316,259 @@ public final class ProjectModuleGenerator {
                 /** Implement RFC 6238 provisioning, replay prevention and recovery codes before enabling MFA. */
                 public interface TotpProvider { boolean %s(String subjectId, String oneTimeCode); }
                 """.formatted(basePackage, pt ? "verificarCodigo" : "verifyCode"));
+    }
+
+    private static void resourceOwnership(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.authorization";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("ResourceOwnershipPolicy.java"), """
+                package %s;
+                import org.springframework.security.access.AccessDeniedException;
+
+                /**
+                 * Apply this policy in every resource endpoint/use case.
+                 * A contract alone does not prevent IDOR; callers must pass the authenticated subject
+                 * and the owner loaded from the database, never an owner ID trusted from the request.
+                 */
+                public interface ResourceOwnershipPolicy {
+                    boolean %s(String authenticatedSubjectId, String resourceOwnerId);
+
+                    default void %s(String authenticatedSubjectId, String resourceOwnerId) {
+                        if (!%s(authenticatedSubjectId, resourceOwnerId)) {
+                            throw new AccessDeniedException("Resource access denied");
+                        }
+                    }
+                }
+                """.formatted(basePackage, pt ? "podeAceder" : "canAccess",
+                pt ? "exigirAcesso" : "requireAccess", pt ? "podeAceder" : "canAccess"));
+        write(root.resolve("docs/modules/RESOURCE-OWNERSHIP-CHECKLIST.md"), pt
+                ? "# Resource Ownership / IDOR\n\n- Obtém o owner a partir da BD, nunca do body/query do cliente.\n- Aplica a política em cada leitura, alteração, remoção, exportação e download.\n- Testa utilizador A a tentar aceder a recursos do utilizador B.\n- Verifica também tenant, organização e permissões por papel.\n- Um contrato gerado não aplica autorização automaticamente a endpoints futuros.\n"
+                : "# Resource Ownership / IDOR\n\n- Load the owner from the database, never from client-controlled body/query fields.\n- Apply the policy to every read, update, delete, export and download.\n- Test user A attempting to access user B resources.\n- Also verify tenant, organization and role-level permissions.\n- A generated contract does not automatically authorize future endpoints.\n");
+    }
+
+    private static void accountRecovery(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.accountrecovery";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("AccountRecoveryToken.java"), """
+                package %s;
+                import jakarta.persistence.Column;
+                import jakarta.persistence.Entity;
+                import jakarta.persistence.Id;
+                import jakarta.persistence.Table;
+                import jakarta.persistence.Version;
+                import java.time.Instant;
+
+                @Entity
+                @Table(name = "account_recovery_tokens")
+                public class AccountRecoveryToken {
+                    @Id
+                    @Column(name = "token_hash", nullable = false, length = 64)
+                    private String tokenHash;
+                    @Column(name = "subject_id", nullable = false, length = 120)
+                    private String subjectId;
+                    @Column(name = "expires_at", nullable = false)
+                    private Instant expiresAt;
+                    @Column(name = "used_at")
+                    private Instant usedAt;
+                    @Version
+                    private long version;
+                    protected AccountRecoveryToken() { }
+                    public AccountRecoveryToken(String tokenHash, String subjectId, Instant expiresAt) {
+                        this.tokenHash = tokenHash;
+                        this.subjectId = subjectId;
+                        this.expiresAt = expiresAt;
+                    }
+                    public String getTokenHash() { return tokenHash; }
+                    public String getSubjectId() { return subjectId; }
+                    public Instant getExpiresAt() { return expiresAt; }
+                    public Instant getUsedAt() { return usedAt; }
+                }
+                """.formatted(basePackage));
+        write(base.resolve("AccountRecoveryTokenRepository.java"), """
+                package %s;
+                import java.time.Instant;
+                import org.springframework.data.jpa.repository.JpaRepository;
+                import org.springframework.data.jpa.repository.Modifying;
+                import org.springframework.data.jpa.repository.Query;
+                import org.springframework.data.repository.query.Param;
+
+                public interface AccountRecoveryTokenRepository extends JpaRepository<AccountRecoveryToken, String> {
+                    @Modifying
+                    @Query("update AccountRecoveryToken t set t.usedAt = :now "
+                         + "where t.tokenHash = :tokenHash and t.usedAt is null and t.expiresAt > :now")
+                    int %s(@Param("tokenHash") String tokenHash, @Param("now") Instant now);
+                }
+                """.formatted(basePackage, pt ? "marcarComoUtilizado" : "markAsUsed"));
+        write(base.resolve("AccountRecoveryService.java"), """
+                package %s;
+                import java.nio.charset.StandardCharsets;
+                import java.security.MessageDigest;
+                import java.security.SecureRandom;
+                import java.time.Duration;
+                import java.time.Instant;
+                import java.util.Base64;
+                import org.springframework.stereotype.Service;
+                import org.springframework.transaction.annotation.Transactional;
+
+                /**
+                 * Produces an opaque one-time token. Deliver it through a verified out-of-band channel.
+                 * The raw token is returned once and must never be logged or stored.
+                 * Consuming the token does not itself reset a password or prove the requester identity.
+                 */
+                @Service
+                public class AccountRecoveryService {
+                    private static final Duration TOKEN_TTL = Duration.ofMinutes(15);
+                    private static final SecureRandom RANDOM = new SecureRandom();
+                    private final AccountRecoveryTokenRepository repository;
+
+                    public AccountRecoveryService(AccountRecoveryTokenRepository repository) {
+                        this.repository = repository;
+                    }
+
+                    public IssuedRecoveryToken %s(String subjectId) {
+                        if (subjectId == null || subjectId.isBlank() || subjectId.length() > 120) {
+                            throw new IllegalArgumentException("Invalid subject");
+                        }
+                        byte[] bytes = new byte[32];
+                        RANDOM.nextBytes(bytes);
+                        String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+                        Instant expiresAt = Instant.now().plus(TOKEN_TTL);
+                        repository.save(new AccountRecoveryToken(%s(raw), subjectId, expiresAt));
+                        return new IssuedRecoveryToken(subjectId, raw, expiresAt);
+                    }
+
+                    @Transactional
+                    public boolean %s(String rawToken) {
+                        if (rawToken == null || rawToken.length() < 32 || rawToken.length() > 128) return false;
+                        return repository.%s(%s(rawToken), Instant.now()) == 1;
+                    }
+
+                    private String %s(String raw) {
+                        try {
+                            byte[] digest = MessageDigest.getInstance("SHA-256")
+                                    .digest(raw.getBytes(StandardCharsets.UTF_8));
+                            return java.util.HexFormat.of().formatHex(digest);
+                        } catch (java.security.NoSuchAlgorithmException impossible) {
+                            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+                        }
+                    }
+
+                    public record IssuedRecoveryToken(String subjectId, String rawToken, Instant expiresAt) { }
+                }
+                """.formatted(basePackage, pt ? "emitirToken" : "issueToken",
+                pt ? "calcularHash" : "hash", pt ? "consumirToken" : "consumeToken",
+                pt ? "marcarComoUtilizado" : "markAsUsed", pt ? "calcularHash" : "hash",
+                pt ? "calcularHash" : "hash"));
+        write(root.resolve("docs/modules/ACCOUNT-RECOVERY.md"), pt
+                ? "# Account Recovery\n\nO scaffold emite tokens opacos aleatórios de 256 bits, armazena apenas SHA-256, expira em 15 minutos e permite consumo atómico de utilização única.\n\nAntes de produção: usa resposta genérica para evitar enumeração de contas; limita pedidos por IP e conta; entrega o token por canal previamente verificado; protege o fluxo contra abuso; após consumir, aplica a alteração de password numa transacção e revoga sessões/refresh tokens. Nunca registes o token original.\n"
+                : "# Account Recovery\n\nThe scaffold issues opaque 256-bit random tokens, stores only SHA-256 hashes, expires them after 15 minutes and supports atomic one-time consumption.\n\nBefore production: use generic responses to prevent account enumeration; rate-limit by IP and account; deliver the token through a previously verified channel; protect the flow against abuse; after consumption, change the password transactionally and revoke sessions/refresh tokens. Never log the raw token.\n");
+    }
+
+    private static void supplyChainSecurity(Path root, boolean pt) throws IOException {
+        String security = """
+                name: security
+
+                on:
+                  push:
+                  pull_request:
+                  schedule:
+                    - cron: '23 4 * * 1'
+                  workflow_dispatch:
+
+                permissions:
+                  contents: read
+
+                jobs:
+                  secrets:
+                    name: Secret scanning
+                    runs-on: ubuntu-latest
+                    steps:
+                      - uses: actions/checkout@v7
+                        with:
+                          fetch-depth: 0
+                      - uses: gitleaks/gitleaks-action@v3
+                        env:
+                          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                          # Organizations may need a Gitleaks license secret.
+                          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+                  codeql:
+                    name: CodeQL SAST
+                    runs-on: ubuntu-latest
+                    permissions:
+                      contents: read
+                      security-events: write
+                      actions: read
+                    steps:
+                      - uses: actions/checkout@v7
+                      - uses: actions/setup-java@v6
+                        with:
+                          distribution: temurin
+                          java-version: '21'
+                          cache: maven
+                      - uses: github/codeql-action/init@v4
+                        with:
+                          languages: java-kotlin
+                          build-mode: manual
+                      - run: mvn --batch-mode --no-transfer-progress -DskipTests compile
+                      - uses: github/codeql-action/analyze@v4
+
+                  dependencies:
+                    name: Trivy dependency and configuration scan
+                    runs-on: ubuntu-latest
+                    permissions:
+                      contents: read
+                      security-events: write
+                    steps:
+                      - uses: actions/checkout@v7
+                      - uses: aquasecurity/trivy-action@0.36.0
+                        with:
+                          scan-type: fs
+                          scan-ref: .
+                          scanners: vuln,misconfig,secret,license
+                          format: sarif
+                          output: trivy-results.sarif
+                          severity: HIGH,CRITICAL
+                          exit-code: '1'
+                      - name: Upload Trivy SARIF
+                        if: ${{ always() && hashFiles('trivy-results.sarif') != '' }}
+                        uses: github/codeql-action/upload-sarif@v4
+                        with:
+                          sarif_file: trivy-results.sarif
+                          category: trivy
+                      - name: Generate CycloneDX SBOM
+                        if: always()
+                        uses: aquasecurity/trivy-action@0.36.0
+                        with:
+                          scan-type: fs
+                          scan-ref: .
+                          format: cyclonedx
+                          output: sbom.cdx.json
+                          exit-code: '0'
+                      - uses: actions/upload-artifact@v4
+                        if: always() && hashFiles('sbom.cdx.json') != ''
+                        with:
+                          name: cyclonedx-sbom
+                          path: sbom.cdx.json
+                """;
+        write(root.resolve(".github/workflows/security.yml"), security);
+        write(root.resolve(".github/dependabot.yml"), """
+                version: 2
+                updates:
+                  - package-ecosystem: maven
+                    directory: /
+                    schedule:
+                      interval: weekly
+                    open-pull-requests-limit: 10
+                  - package-ecosystem: github-actions
+                    directory: /
+                    schedule:
+                      interval: weekly
+                    open-pull-requests-limit: 10
+                """);
+        write(root.resolve("SECURITY.md"), pt
+                ? "# Política de Segurança\n\nNão publiques detalhes exploráveis em issues públicas. Contacta os mantenedores em privado com versão, impacto e passos de reprodução. Mantém dependências actualizadas, revê os alertas e executa a suite de testes antes de integrar alterações. Configura branch protection, revisão obrigatória, 2FA e contactos privados directamente nas definições do GitHub.\n\nO pipeline incluído executa secret scanning, CodeQL, Trivy e gera um SBOM CycloneDX. A sua presença não substitui revisão humana, pentest ou configuração de permissões no GitHub.\n"
+                : "# Security Policy\n\nDo not publish exploitable details in public issues. Contact maintainers privately with the affected version, impact and reproduction steps. Keep dependencies updated, review alerts and run the test suite before merging. Configure branch protection, required reviews, 2FA and private security contacts directly in GitHub settings.\n\nThe included pipeline runs secret scanning, CodeQL, Trivy and generates a CycloneDX SBOM. Its presence does not replace human review, penetration testing or GitHub permission configuration.\n");
     }
 
     private static void webauthn(String p, Path root, boolean pt) throws IOException {
