@@ -269,7 +269,13 @@ public final class Doctor {
             return new Result(Status.ERROR, "DOCKER", "diag.dockerDaemonDown",
                     version + (info.output().isBlank() ? "" : "; " + firstLine(info.output())));
         }
-        return new Result(Status.PASS, "DOCKER", "diag.dockerOk", version);
+        ProcessResult compose = runResult(List.of("docker", "compose", "version"));
+        if (compose.exitCode() != 0 || compose.timedOut() || compose.output().isBlank()) {
+            return new Result(Status.ERROR, "DOCKER", "diag.dockerComposeDown",
+                    firstLine(stripAnsi(compose.output())));
+        }
+        return new Result(Status.PASS, "DOCKER", "diag.dockerOk",
+                version + "; " + firstLine(stripAnsi(compose.output())));
     }
 
     private static Result redis(Path root, String manifest) {

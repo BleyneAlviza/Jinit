@@ -39,6 +39,16 @@ class LocalizationTest {
     }
 
     @Test
+    void apostrophesDoNotBreakMessageFormatArguments() {
+        for (Language language : Language.values()) {
+            String message = new Messages(language).get("diag.javaTargetCompatible", "project=25");
+            assertTrue(message.contains("project=25"), message);
+            assertFalse(message.contains("{0}"), message);
+            assertFalse(message.contains("''"), message);
+        }
+    }
+
+    @Test
     void formatsArgumentsWithoutShowingRawKeys() {
         String message = new Messages(Language.PT).get("config.saved", "pt");
         assertTrue(message.contains("pt"));
