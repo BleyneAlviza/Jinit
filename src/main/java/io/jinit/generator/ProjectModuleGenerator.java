@@ -84,7 +84,7 @@ public final class ProjectModuleGenerator {
                         this.idempotency = idempotency;
                     }
                     public PaymentResult %s(PaymentRequest request, String idempotencyKey) {
-                        if (!idempotency.%s(idempotencyKey)) {
+                        if (!idempotency.%s("payments", idempotencyKey)) {
                             throw new ResponseStatusException(HttpStatus.CONFLICT, "%s");
                         }
                         return gateway.%s(request);
@@ -281,13 +281,13 @@ public final class ProjectModuleGenerator {
                 @Entity
                 @Table(name = "jinit_idempotency_keys")
                 public class IdempotencyRecord {
-                    @Id @Column(name = "idempotency_key", nullable = false, length = 128)
-                    private String key;
+                    @Id @Column(name = "idempotency_key_hash", nullable = false, length = 64)
+                    private String keyHash;
                     @Column(name = "created_at", nullable = false)
                     private Instant createdAt = Instant.now();
                     protected IdempotencyRecord() { }
-                    public IdempotencyRecord(String key) { this.key = key; }
-                    public String getKey() { return key; }
+                    public IdempotencyRecord(String keyHash) { this.keyHash = keyHash; }
+                    public String getKeyHash() { return keyHash; }
                     public Instant getCreatedAt() { return createdAt; }
                 }
                 """.formatted(basePackage));
@@ -299,6 +299,9 @@ public final class ProjectModuleGenerator {
                 """.formatted(basePackage));
         write(base.resolve("IdempotencyService.java"), """
                 package %s;
+                import java.nio.charset.StandardCharsets;
+                import java.security.MessageDigest;
+                import java.security.NoSuchAlgorithmException;
                 import org.springframework.dao.DataIntegrityViolationException;
                 import org.springframework.stereotype.Service;
                 @Service
@@ -309,14 +312,21 @@ public final class ProjectModuleGenerator {
                      * A unique primary key makes the insert the atomic claim operation.
                      * Do not put an outer transaction around this method: a duplicate insert
                      * must roll back independently before it is reported as an existing key.
+                     * Only a namespaced SHA-256 digest is stored; the client key is never persisted.
                      */
-                    public boolean %s(String key) {
-                        if (key == null || key.isBlank() || key.length() > 128) return false;
+                    public boolean %s(String namespace, String key) {
+                        if (namespace == null || !namespace.matches("[a-z][a-z0-9._-]{0,63}")
+                                || key == null || !key.matches("[A-Za-z0-9._~-]{16,128}")) return false;
                         try {
-                            repository.saveAndFlush(new IdempotencyRecord(key));
+                            byte[] digest = MessageDigest.getInstance("SHA-256")
+                                    .digest((namespace + "\u0000" + key).getBytes(StandardCharsets.UTF_8));
+                            String keyHash = java.util.HexFormat.of().formatHex(digest);
+                            repository.saveAndFlush(new IdempotencyRecord(keyHash));
                             return true;
                         } catch (DataIntegrityViolationException duplicate) {
                             return false;
+                        } catch (NoSuchAlgorithmException impossible) {
+                            throw new IllegalStateException("SHA-256 is unavailable", impossible);
                         }
                     }
                 }
