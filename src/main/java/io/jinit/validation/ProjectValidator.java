@@ -103,14 +103,31 @@ public final class ProjectValidator {
             };
             requireFile(expected, "");
         }
+        Path generatedSecurityConfig = javaRoot.resolve("config/security/SecurityConfig.java");
+        String securityConfiguration = Files.readString(generatedSecurityConfig);
         if (config.selectedModules().contains("webhooks")) {
             requireFile(javaRoot.resolve("modules/webhooks/WebhookEvent.java"), "");
             requireFile(javaRoot.resolve("modules/webhooks/WebhookEventRepository.java"), "");
             requireFile(javaRoot.resolve("modules/webhooks/WebhookEventStore.java"), "");
+            if (!securityConfiguration.contains("/api/webhooks/**")) {
+                throw new IOException("O módulo Webhooks foi seleccionado, mas a rota de callback não está permitida para validação HMAC.");
+            }
+            String verifier = Files.readString(javaRoot.resolve("modules/webhooks/WebhookSignatureVerifier.java"));
+            if (!verifier.contains("MessageDigest.isEqual") || !verifier.contains("HmacSHA256")) {
+                throw new IOException("O verificador Webhook não contém comparação HMAC constante.");
+            }
+        } else if (securityConfiguration.contains("/api/webhooks/**")) {
+            throw new IOException("A rota pública de Webhooks foi gerada sem o módulo correspondente.");
         }
         if (config.selectedModules().contains("payments")) {
             requireFile(javaRoot.resolve("modules/payments/application/PaymentService.java"), "");
             requireFile(javaRoot.resolve("modules/payments/infrastructure/UnconfiguredPaymentGateway.java"), "");
+            String paymentService = Files.readString(javaRoot.resolve("modules/payments/application/PaymentService.java"));
+            String paymentController = Files.readString(javaRoot.resolve("modules/payments/api/PaymentController.java"));
+            if (!paymentService.contains("idempotency.") || !paymentController.contains("Idempotency-Key")
+                    || !paymentController.contains("Principal principal")) {
+                throw new IOException("O módulo Payments não contém autenticação e reserva de idempotência obrigatórias.");
+            }
         }
         for (String selected : config.selectedComponents()) {
             try {
