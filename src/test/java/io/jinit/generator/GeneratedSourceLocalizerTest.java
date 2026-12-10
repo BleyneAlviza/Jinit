@@ -36,4 +36,28 @@ class GeneratedSourceLocalizerTest {
         String service = Files.readString(temp.resolve("src/main/java/ao/demo/api/modules/system/SystemService.java"));
         assertTrue(service.contains("Application layer: controllers delegate use cases to services."));
     }
+
+    @Test
+    void portugueseAuthenticationMethodsAreLocalizedAcrossApplicationAndGeneratedTests() throws Exception {
+        ProjectConfig config = config("pt", "layered");
+        AuthenticationGenerator.apply(config, temp);
+        GeneratedSourceLocalizer.apply(config, temp);
+
+        Path base = temp.resolve("src/main/java/ao/demo/api/modules/auth");
+        String service = Files.readString(base.resolve("service/AuthService.java"));
+        String controller = Files.readString(base.resolve("web/AuthController.java"));
+        String handler = Files.readString(temp.resolve("src/main/java/ao/demo/api/config/security/AuthExceptionHandler.java"));
+        String generatedTest = Files.readString(temp.resolve(
+                "src/test/java/ao/demo/api/modules/auth/web/AuthApiAuthorizationTest.java"));
+
+        assertTrue(service.contains("public UserResponse registar("));
+        assertTrue(service.contains("public AuthResponse iniciarSessao("));
+        assertTrue(service.contains("AuthException::tokenRevogado"));
+        assertTrue(controller.contains("service.registar("));
+        assertTrue(controller.contains("service.iniciarSessao("));
+        assertTrue(handler.contains("ex.estado()"));
+        assertTrue(generatedTest.contains("service.registar("));
+        assertTrue(generatedTest.contains("service.iniciarSessao("));
+    }
+
 }
