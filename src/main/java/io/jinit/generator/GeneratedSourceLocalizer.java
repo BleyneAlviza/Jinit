@@ -33,7 +33,19 @@ public final class GeneratedSourceLocalizer {
             Map.entry("Exact hostname allowlist only; add DNS/IP-range pinning and redirect validation before production use.", "Apenas allowlist exacta de hostname; adiciona validação DNS/faixas IP e redirects antes de produção."),
             Map.entry("Implement RFC 6238 provisioning, replay prevention and recovery codes before enabling MFA.", "Implementa provisionamento RFC 6238, prevenção de replay e códigos de recuperação antes de activar MFA."),
             Map.entry("Integrate a vetted breach-check provider; never send or log plaintext passwords.", "Integra um fornecedor validado de verificação de passwords expostas; nunca envies nem registes passwords em texto claro."),
-            Map.entry("Back this contract with authenticated encryption and a KMS/Vault-managed envelope key.", "Implementa este contrato com cifragem autenticada e uma chave envelope gerida por KMS/Vault.")
+            Map.entry("Back this contract with authenticated encryption and a KMS/Vault-managed envelope key.", "Implementa este contrato com cifragem autenticada e uma chave envelope gerida por KMS/Vault."),
+            Map.entry("Structured audit events. Never logs secrets, tokens, hashes or request bodies.", "Eventos de auditoria estruturados. Nunca regista segredos, tokens, hashes ou corpos dos pedidos."),
+            Map.entry("Opaque refresh tokens: 256 bits of randomness, only SHA-256 hashes are stored.", "Refresh tokens opacos: 256 bits de aleatoriedade; apenas os hashes SHA-256 são armazenados."),
+            Map.entry("Revokes the complete family in the caller transaction.", "Revoga a família completa na transacção do chamador."),
+            Map.entry("The token row is locked inside one transaction. A concurrent refresh waits,", "O registo do token fica bloqueado numa única transacção. Um refresh concorrente aguarda,"),
+            Map.entry("observes the committed rotation, revokes the family, and is rejected only", "observa a rotação confirmada, revoga a família e só é rejeitado"),
+            Map.entry("after that revocation has committed.", "depois de a revogação estar confirmada."),
+            Map.entry("Never accepts roles: public registration cannot assign privileged roles.", "Nunca aceita roles: o registo público não pode atribuir permissões privilegiadas."),
+            Map.entry("Generic authentication error: messages never reveal which identifier failed.", "Erro genérico de autenticação: as mensagens nunca revelam qual identificador falhou."),
+            Map.entry("Prefixed hashes allow future encoder migration without invalidating existing passwords.", "Hashes com prefixo permitem migrar futuramente o codificador sem invalidar passwords existentes."),
+            Map.entry("One-time bootstrap controlled exclusively by explicit environment configuration.", "Bootstrap de utilização única, controlado exclusivamente por configuração explícita do ambiente."),
+            Map.entry("Pure domain model: no persistence or framework annotations.", "Modelo de domínio puro: sem persistência nem anotações de frameworks."),
+            Map.entry("Only hashes are stored. The raw token is returned once and never persisted.", "Só são armazenados hashes. O token original é devolvido uma vez e nunca é persistido."),
     );
 
     private static final Map<String, String> TO_PORTUGUESE = TO_ENGLISH.entrySet().stream()
@@ -45,16 +57,23 @@ public final class GeneratedSourceLocalizer {
         Path javaRoot = root.resolve("src/main/java").resolve(config.packageName().replace('.', '/'));
         if (!Files.isDirectory(javaRoot)) return;
         Map<String, String> translations = config.projectLanguage().equalsIgnoreCase("pt") ? TO_PORTUGUESE : TO_ENGLISH;
-        try (var files = Files.walk(javaRoot)) {
-            for (Path file : files.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(".java")).toList()) {
-                String source = Files.readString(file);
-                for (Map.Entry<String, String> entry : translations.entrySet()) {
-                    source = source.replace(entry.getKey(), entry.getValue());
+        Path testRoot = root.resolve("src/test/java").resolve(config.packageName().replace('.', '/'));
+        for (Path sourceRoot : java.util.List.of(javaRoot, testRoot)) {
+            if (!Files.isDirectory(sourceRoot)) continue;
+            try (var files = Files.walk(sourceRoot)) {
+                for (Path file : files.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(".java")).toList()) {
+                    String source = Files.readString(file);
+                    for (Map.Entry<String, String> entry : translations.entrySet()) {
+                        source = source.replace(entry.getKey(), entry.getValue());
+                    }
+                    Files.writeString(file, source);
                 }
-                Files.writeString(file, source);
             }
         }
-        if (config.projectLanguage().equalsIgnoreCase("pt")) localizeBusinessMethodsToPortuguese(config, javaRoot);
+        if (config.projectLanguage().equalsIgnoreCase("pt")) {
+            localizeBusinessMethodsToPortuguese(config, javaRoot);
+            localizeAuthenticationMethods(javaRoot, testRoot);
+        }
     }
 
     private static void localizeBusinessMethodsToPortuguese(ProjectConfig config, Path root) throws IOException {
@@ -80,6 +99,96 @@ public final class GeneratedSourceLocalizer {
                 replace(root.resolve("presentation/HealthController.java"), "useCase.status()", "useCase.obterEstado()");
             }
             default -> { }
+        }
+    }
+
+    private static void localizeAuthenticationMethods(Path mainRoot, Path testRoot) throws IOException {
+        replaceNamed(mainRoot, "AuthService.java", "public UserResponse register(", "public UserResponse registar(");
+        replaceNamed(mainRoot, "AuthService.java", "public AuthResponse login(", "public AuthResponse iniciarSessao(");
+        replaceNamed(mainRoot, "AuthService.java", "public AuthResponse refresh(", "public AuthResponse renovarSessao(");
+        replaceNamed(mainRoot, "AuthService.java", "public void logout(", "public void terminarSessao(");
+        replaceNamed(mainRoot, "AuthService.java", "public UserResponse me(", "public UserResponse obterUtilizadorAutenticado(");
+        replaceNamed(mainRoot, "AuthService.java", "findByIdentifier(", "procurarPorIdentificador(");
+        replaceNamed(mainRoot, "AuthService.java", "normalize(", "normalizar(");
+        replaceNamed(mainRoot, "AuthService.java", "response(", "criarResposta(");
+        replaceNamed(mainRoot, "AuthService.java", "toResponse(", "converterResposta(");
+        replaceNamed(mainRoot, "AuthService.java", "audit.registrationSucceeded(", "audit.registoConcluido(");
+        replaceNamed(mainRoot, "AuthService.java", "audit.registrationRejected(", "audit.registoRejeitado(");
+        replaceNamed(mainRoot, "AuthService.java", "audit.loginSucceeded(", "audit.sessaoIniciada(");
+        replaceNamed(mainRoot, "AuthService.java", "audit.loginFailed(", "audit.falhaInicioSessao(");
+        replaceNamed(mainRoot, "AuthService.java", "audit.refreshRotated(", "audit.renovacaoRotacionada(");
+        replaceNamed(mainRoot, "AuthService.java", "audit.reuseDetected(", "audit.reutilizacaoDetectada(");
+        replaceNamed(mainRoot, "AuthService.java", "audit.refreshRejected(", "audit.renovacaoRejeitada(");
+        replaceNamed(mainRoot, "AuthService.java", "audit.logout(", "audit.sessaoTerminada(");
+        replaceNamed(mainRoot, "AuthService.java", "refreshTokenService.newFamilyId(", "refreshTokenService.novoIdFamilia(");
+        replaceNamed(mainRoot, "AuthService.java", "refreshTokenService.issue(", "refreshTokenService.emitir(");
+        replaceNamed(mainRoot, "AuthService.java", "refreshTokenService.hash(", "refreshTokenService.calcularHash(");
+        replaceNamed(mainRoot, "AuthService.java", "refreshTokenService.revokeFamily(", "refreshTokenService.revogarFamilia(");
+        replaceNamed(mainRoot, "AuthService.java", "refreshTokenService.revokeAllForUser(", "refreshTokenService.revogarTodosDoUtilizador(");
+        replaceNamed(mainRoot, "AuthService.java", "AuthException.invalidCredentials(", "AuthException.credenciaisInvalidas(");
+        replaceNamed(mainRoot, "AuthService.java", "AuthException.conflict(", "AuthException.conflito(");
+        replaceNamed(mainRoot, "AuthService.java", "AuthException.revoked(", "AuthException.tokenRevogado(");
+
+        replaceNamed(mainRoot, "AuthController.java", "ResponseEntity<UserResponse> register(", "ResponseEntity<UserResponse> registar(");
+        replaceNamed(mainRoot, "AuthController.java", "AuthResponse login(", "AuthResponse iniciarSessao(");
+        replaceNamed(mainRoot, "AuthController.java", "AuthResponse refresh(", "AuthResponse renovarSessao(");
+        replaceNamed(mainRoot, "AuthController.java", "ResponseEntity<Void> logout(", "ResponseEntity<Void> terminarSessao(");
+        replaceNamed(mainRoot, "AuthController.java", "UserResponse me(", "UserResponse obterUtilizadorAutenticado(");
+        replaceNamed(mainRoot, "AuthController.java", "service.register(", "service.registar(");
+        replaceNamed(mainRoot, "AuthController.java", "service.login(", "service.iniciarSessao(");
+        replaceNamed(mainRoot, "AuthController.java", "service.refresh(", "service.renovarSessao(");
+        replaceNamed(mainRoot, "AuthController.java", "service.logout(", "service.terminarSessao(");
+        replaceNamed(mainRoot, "AuthController.java", "service.me(", "service.obterUtilizadorAutenticado(");
+        replaceNamed(mainRoot, "AdminController.java", " ping()", " verificarEstadoAdmin()");
+
+        replaceNamed(mainRoot, "SecurityAuditLogger.java", "registrationSucceeded(", "registoConcluido(");
+        replaceNamed(mainRoot, "SecurityAuditLogger.java", "registrationRejected(", "registoRejeitado(");
+        replaceNamed(mainRoot, "SecurityAuditLogger.java", "loginSucceeded(", "sessaoIniciada(");
+        replaceNamed(mainRoot, "SecurityAuditLogger.java", "loginFailed(", "falhaInicioSessao(");
+        replaceNamed(mainRoot, "SecurityAuditLogger.java", "refreshRotated(", "renovacaoRotacionada(");
+        replaceNamed(mainRoot, "SecurityAuditLogger.java", "reuseDetected(", "reutilizacaoDetectada(");
+        replaceNamed(mainRoot, "SecurityAuditLogger.java", "refreshRejected(", "renovacaoRejeitada(");
+        replaceNamed(mainRoot, "SecurityAuditLogger.java", "logout(", "sessaoTerminada(");
+        replaceNamed(mainRoot, "SecurityAuditLogger.java", "authorizationDenied(", "autorizacaoNegada(");
+
+        replaceNamed(mainRoot, "RefreshTokenService.java", "IssuedToken issue(", "IssuedToken emitir(");
+        replaceNamed(mainRoot, "RefreshTokenService.java", "revokeFamily(", "revogarFamilia(");
+        replaceNamed(mainRoot, "RefreshTokenService.java", "revokeAllForUser(", "revogarTodosDoUtilizador(");
+        replaceNamed(mainRoot, "RefreshTokenService.java", "String hash(", "String calcularHash(");
+        replaceNamed(mainRoot, "RefreshTokenService.java", "newFamilyId(", "novoIdFamilia(");
+
+        replaceNamed(mainRoot, "AuthException.java", "status()", "estado()");
+        replaceNamed(mainRoot, "AuthException.java", "code()", "codigo()");
+        replaceNamed(mainRoot, "AuthException.java", "invalidCredentials()", "credenciaisInvalidas()");
+        replaceNamed(mainRoot, "AuthException.java", "conflict(", "conflito(");
+        replaceNamed(mainRoot, "AuthException.java", "revoked()", "tokenRevogado()");
+        replaceNamed(mainRoot, "AuthExceptionHandler.java", "ex.status()", "ex.estado()");
+        replaceNamed(mainRoot, "AuthExceptionHandler.java", "ex.code()", "ex.codigo()");
+
+        replaceInTree(testRoot, "service.register(", "service.registar(");
+        replaceInTree(testRoot, "service.login(", "service.iniciarSessao(");
+        replaceInTree(testRoot, "service.refresh(", "service.renovarSessao(");
+        replaceInTree(testRoot, "service.logout(", "service.terminarSessao(");
+        replaceInTree(testRoot, "service.me(", "service.obterUtilizadorAutenticado(");
+    }
+
+    private static void replaceNamed(Path root, String fileName, String oldValue, String newValue) throws IOException {
+        if (!Files.isDirectory(root)) return;
+        try (var files = Files.walk(root)) {
+            Path file = files.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().equals(fileName))
+                    .findFirst().orElse(null);
+            if (file != null) replace(file, oldValue, newValue);
+        }
+    }
+
+    private static void replaceInTree(Path root, String oldValue, String newValue) throws IOException {
+        if (!Files.isDirectory(root)) return;
+        try (var files = Files.walk(root)) {
+            for (Path file : files.filter(Files::isRegularFile)
+                    .filter(path -> path.toString().endsWith(".java")).toList()) {
+                replace(file, oldValue, newValue);
+            }
         }
     }
 
