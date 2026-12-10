@@ -144,6 +144,18 @@ public final class GeneratedSourceLocalizer {
         replaceNamed(mainRoot, "AuthService.java", "findByIdentifier(", "procurarPorIdentificador(");
         replaceNamed(mainRoot, "AuthService.java", "normalize(", "normalizar(");
         replaceNamed(mainRoot, "AuthService.java", "response(", "criarResposta(");
+        replaceNamed(mainRoot, "AuthService.java",
+                "private record RefreshOutcome(AuthResponse response, boolean isRejected)",
+                "private record RefreshOutcome(AuthResponse resposta, boolean rejeitado)");
+        replaceNamed(mainRoot, "AuthService.java",
+                "static RefreshOutcome success(AuthResponse response)",
+                "static RefreshOutcome sucesso(AuthResponse resposta)");
+        replaceNamed(mainRoot, "AuthService.java", "static RefreshOutcome rejected()", "static RefreshOutcome rejeitado()");
+        replaceNamed(mainRoot, "AuthService.java", "new RefreshOutcome(response, false)", "new RefreshOutcome(resposta, false)");
+        replaceNamed(mainRoot, "AuthService.java", "RefreshOutcome.success(", "RefreshOutcome.sucesso(");
+        replaceNamed(mainRoot, "AuthService.java", "RefreshOutcome.rejected()", "RefreshOutcome.rejeitado()");
+        replaceNamed(mainRoot, "AuthService.java", "outcome.criarResposta()", "outcome.resposta()");
+        replaceNamed(mainRoot, "AuthService.java", "outcome.isRejected()", "outcome.rejeitado()");
         replaceNamed(mainRoot, "AuthService.java", "toResponse(", "converterResposta(");
         replaceNamed(mainRoot, "AuthService.java", "AuthService::toResponse", "AuthService::converterResposta");
         replaceNamed(mainRoot, "AuthService.java", "AuthException::revoked", "AuthException::tokenRevogado");
