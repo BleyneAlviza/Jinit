@@ -130,6 +130,9 @@ public final class ProjectModuleCatalog {
         for (String id : modules) if (!BY_ID.containsKey(id)) throw new IllegalArgumentException("Unknown module: " + id);
         Set<String> allowed = COMPONENTS.stream().map(Choice::id).collect(java.util.stream.Collectors.toSet());
         for (String id : components) if (!allowed.contains(id)) throw new IllegalArgumentException("Unknown component: " + id);
+        if (components.contains("mapper") && !components.containsAll(Set.of("entity", "dto"))) {
+            throw new IllegalArgumentException("The mapper component requires entity and dto.");
+        }
     }
 
     public static void validatePackages(Set<String> packages) {
