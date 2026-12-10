@@ -83,8 +83,11 @@ public final class ProjectModuleGenerator {
                         this.gateway = gateway;
                         this.idempotency = idempotency;
                     }
-                    public PaymentResult %s(PaymentRequest request, String idempotencyKey) {
-                        if (!idempotency.%s("payments", idempotencyKey)) {
+                    public PaymentResult %s(PaymentRequest request, String authenticatedSubject, String idempotencyKey) {
+                        if (authenticatedSubject == null || authenticatedSubject.isBlank()) {
+                            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+                        }
+                        if (!idempotency.%s("payments:" + authenticatedSubject, idempotencyKey)) {
                             throw new ResponseStatusException(HttpStatus.CONFLICT, "%s");
                         }
                         return gateway.%s(request);
@@ -115,6 +118,7 @@ public final class ProjectModuleGenerator {
                 import %s.domain.PaymentRequest;
                 import %s.domain.PaymentResult;
                 import jakarta.validation.Valid;
+                import java.security.Principal;
                 import org.springframework.http.ResponseEntity;
                 import org.springframework.web.bind.annotation.PostMapping;
                 import org.springframework.web.bind.annotation.RequestBody;
@@ -129,8 +133,12 @@ public final class ProjectModuleGenerator {
                     @PostMapping
                     public ResponseEntity<PaymentResult> %s(
                             @RequestHeader("Idempotency-Key") String idempotencyKey,
-                            @Valid @RequestBody PaymentRequest request) {
-                        return ResponseEntity.accepted().body(service.%s(request, idempotencyKey));
+                            @Valid @RequestBody PaymentRequest request,
+                            Principal principal) {
+                        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+                            return ResponseEntity.status(401).build();
+                        }
+                        return ResponseEntity.accepted().body(service.%s(request, principal.getName(), idempotencyKey));
                     }
                 }
                 """.formatted(basePackage, basePackage, basePackage, basePackage,
