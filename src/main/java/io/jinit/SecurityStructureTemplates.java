@@ -103,7 +103,7 @@ final class SecurityStructureTemplates {
                     return switch (architecture) {
                         case "hexagonal" -> "HealthService.java";
                         case "clean" -> "HealthUseCase.java";
-                        case "modular" -> "AuthenticationFacade.java";
+                        case "modular" -> "SharedKernel.java";
                         default -> "SystemService.java";
                     };
                 }
