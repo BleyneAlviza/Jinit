@@ -157,6 +157,8 @@ public final class GeneratedSourceLocalizer {
         replaceNamed(mainRoot, "RefreshTokenService.java", "revokeFamily(", "revogarFamilia(");
         replaceNamed(mainRoot, "RefreshTokenService.java", "revokeAllForUser(", "revogarTodosDoUtilizador(");
         replaceNamed(mainRoot, "RefreshTokenService.java", "String hash(", "String calcularHash(");
+        replaceNamed(mainRoot, "RefreshTokenService.java", "hash(raw)", "calcularHash(raw)");
+        replaceNamed(mainRoot, "RefreshTokenService.java", "revoke(", "revogar(");
         replaceNamed(mainRoot, "RefreshTokenService.java", "newFamilyId(", "novoIdFamilia(");
 
         replaceNamed(mainRoot, "AuthException.java", "status()", "estado()");
