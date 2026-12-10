@@ -2,6 +2,9 @@ package io.jinit.domain;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /** Immutable project configuration. Secrets are never stored here. */
 public record ProjectConfig(
@@ -27,7 +30,29 @@ public record ProjectConfig(
         Duration refreshTokenTtl,
         boolean rehashOnSuccess,
         String springBootVersion,
-        String projectLanguage) {
+        String projectLanguage,
+        Set<String> selectedModules,
+        Set<String> selectedComponents) {
+
+    public ProjectConfig {
+        selectedModules = selectedModules == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(selectedModules));
+        selectedComponents = selectedComponents == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(selectedComponents));
+    }
+
+    /** Backward-compatible constructor for callers that provide a project language. */
+    public ProjectConfig(String name, String packageName, String javaVersion, String architecture,
+                         String database, String securityProfile, boolean rateLimit, int rateLimitMaxRequests,
+                         Duration rateLimitWindow, Duration rateLimitBanDuration, boolean rateLimitFailOpen,
+                         int bcryptStrength, Path output, boolean docker, String authentication,
+                         String passwordEncoder, String loginIdentifier, boolean publicRegistration,
+                         Duration accessTokenTtl, Duration refreshTokenTtl, boolean rehashOnSuccess,
+                         String springBootVersion, String projectLanguage) {
+        this(name, packageName, javaVersion, architecture, database, securityProfile, rateLimit,
+                rateLimitMaxRequests, rateLimitWindow, rateLimitBanDuration, rateLimitFailOpen,
+                bcryptStrength, output, docker, authentication, passwordEncoder, loginIdentifier,
+                publicRegistration, accessTokenTtl, refreshTokenTtl, rehashOnSuccess, springBootVersion,
+                projectLanguage, Set.of(), Set.of());
+    }
 
     /** Compatibility constructor for existing 0.4.1 callers and tests. */
     public ProjectConfig(String name, String packageName, String javaVersion, String architecture,
@@ -39,7 +64,7 @@ public record ProjectConfig(
         this(name, packageName, javaVersion, architecture, database, securityProfile, rateLimit,
                 rateLimitMaxRequests, rateLimitWindow, rateLimitBanDuration, rateLimitFailOpen,
                 bcryptStrength, output, docker, authentication, passwordEncoder, loginIdentifier,
-                publicRegistration, accessTokenTtl, refreshTokenTtl, rehashOnSuccess, "4.2.0", "pt");
+                publicRegistration, accessTokenTtl, refreshTokenTtl, rehashOnSuccess, "4.2.0", "pt", Set.of(), Set.of());
     }
 
     /** Compatibility constructor with explicit Spring Boot version. */
@@ -53,7 +78,7 @@ public record ProjectConfig(
         this(name, packageName, javaVersion, architecture, database, securityProfile, rateLimit,
                 rateLimitMaxRequests, rateLimitWindow, rateLimitBanDuration, rateLimitFailOpen,
                 bcryptStrength, output, docker, authentication, passwordEncoder, loginIdentifier,
-                publicRegistration, accessTokenTtl, refreshTokenTtl, rehashOnSuccess, springBootVersion, "pt");
+                publicRegistration, accessTokenTtl, refreshTokenTtl, rehashOnSuccess, springBootVersion, "pt", Set.of(), Set.of());
     }
 
     /** Compatibility constructor with no local-authentication configuration. */
