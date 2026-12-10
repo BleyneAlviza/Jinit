@@ -1,0 +1,39 @@
+package io.jinit.generator;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import io.jinit.domain.ProjectConfig;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class GeneratedSourceLocalizerTest {
+    @TempDir Path temp;
+
+    private ProjectConfig config(String language, String architecture) {
+        return new ProjectConfig("api", "ao.demo.api", "21", architecture, "h2", "standard",
+                true, 120, Duration.ofMinutes(1), Duration.ofMinutes(15), false, 12, temp, false,
+                "jwt", "bcrypt", "email", false, Duration.ofMinutes(15), Duration.ofDays(7), true,
+                "4.2.0", language, Set.of(), Set.of());
+    }
+
+    @Test
+    void portugueseLayeredMethodsAreTranslated() throws Exception {
+        ArchitectureGenerator.apply(config("pt", "layered"), temp);
+        GeneratedSourceLocalizer.apply(config("pt", "layered"), temp);
+        String service = Files.readString(temp.resolve("src/main/java/ao/demo/api/modules/system/SystemService.java"));
+        String gateway = Files.readString(temp.resolve("src/main/java/ao/demo/api/modules/system/port/SystemGateway.java"));
+        assertTrue(service.contains("obterEstado()"));
+        assertTrue(gateway.contains("lerEstado()"));
+    }
+
+    @Test
+    void englishArchitectureCommentsAreTranslated() throws Exception {
+        ArchitectureGenerator.apply(config("en", "layered"), temp);
+        GeneratedSourceLocalizer.apply(config("en", "layered"), temp);
+        String service = Files.readString(temp.resolve("src/main/java/ao/demo/api/modules/system/SystemService.java"));
+        assertTrue(service.contains("Application layer: controllers delegate use cases to services."));
+    }
+}
