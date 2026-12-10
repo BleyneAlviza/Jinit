@@ -5,7 +5,8 @@
 ### Personalização do projecto
 - Separa a escolha da arquitectura da selecção de componentes e módulos funcionais.
 - Adiciona selecção de Controller, Service, Repository, Entity, DTO, Mapper, Exception e Configuration.
-- Adiciona módulos Payments, Webhooks, Idempotency, Notifications, Audit, Secure Uploads, MFA TOTP, WebAuthn, SSRF Protection, Password Breach Check, Field Encryption e Observability.
+- Adiciona módulos Payments, Webhooks, Idempotency, Account Recovery, Resource Ownership/IDOR, Notifications, Audit, Secure Uploads, MFA TOTP, WebAuthn, SSRF Protection, Password Breach Check, Field Encryption, Observability e Supply Chain Security.
+- Supply Chain Security gera Dependabot, Gitleaks, CodeQL, Trivy e CycloneDX SBOM; os resultados ficam disponíveis como artefactos de CI.
 - Resolve pré-requisitos e dependências conhecidos; Payments inclui Webhooks e Idempotency e exige base de dados/JPA.
 - Regista componentes e módulos seleccionados em jinit-manifest.json e valida estruturas e dependências geradas.
 - A arquitectura Modular deixa de forçar módulos de negócio que o utilizador não seleccionou.
