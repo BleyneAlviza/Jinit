@@ -19,6 +19,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - name: Set the binary and Maven version from the release tag
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          sed -i "s/1.0.0-SNAPSHOT/$version/g" pom.xml src/main/java/io/jinit/Brand.java
+          if grep -R "1.0.0-SNAPSHOT" pom.xml src/main/java/io/jinit/Brand.java; then
+            echo "Snapshot version remained in release sources" >&2
+            exit 1
+          fi
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
