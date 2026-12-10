@@ -248,8 +248,8 @@ final class ProjectDocumentationTemplates {
               "dependencies": [%s]
             }
             """.formatted(Brand.VERSION, c.name(), c.packageName(), c.javaVersion(), c.springBootVersion(), c.projectLanguage(), c.architecture(),
-            c.selectedComponents().stream().sorted().map(s -> "\\"" + s + "\\"").reduce((a, b) -> a + ", " + b).orElse(""),
-            c.selectedModules().stream().sorted().map(s -> "\\"" + s + "\\"").reduce((a, b) -> a + ", " + b).orElse(""),
+            c.selectedComponents().stream().sorted().map(s -> "\"" + s + "\"").reduce((a, b) -> a + ", " + b).orElse(""),
+            c.selectedModules().stream().sorted().map(s -> "\"" + s + "\"").reduce((a, b) -> a + ", " + b).orElse(""),
             c.database(), c.docker(), c.securityProfile(),
             c.authentication(), c.passwordEncoder(), c.loginIdentifier(), c.publicRegistration(),
             c.bcryptStrength(), c.rateLimit(), c.rateLimitMaxRequests(), c.rateLimitWindow(),
