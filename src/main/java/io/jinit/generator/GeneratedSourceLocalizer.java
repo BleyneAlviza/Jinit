@@ -28,7 +28,7 @@ public final class GeneratedSourceLocalizer {
             Map.entry("HMAC-SHA256 + tolerância temporal. Usa exactamente o formato de assinatura exigido pelo fornecedor.", "HMAC-SHA256 + timestamp tolerance. Match the exact signing format required by the provider."),
             Map.entry("Valida apenas a autenticidade. A conclusão do pagamento exige reconciliação com o fornecedor.", "Validates authenticity only. Payment completion still requires provider reconciliation."),
             Map.entry("Os contratos de repositório do Spring Data permanecem em inglês.", "Spring Data repository contracts remain in English."),
-            Map.entry("Stores only the event ID and payload hash; never persists provider payloads or personal data.", "Armazena apenas o ID do evento e o hash do payload; nunca persiste o payload do fornecedor nem dados pessoais."),
+            Map.entry("Armazena apenas o ID do evento e o hash do payload; nunca persiste o payload do fornecedor nem dados pessoais.", "Stores only the event ID and payload hash; never persists provider payloads or personal data."),
             Map.entry("Uma chave primária única torna a inserção uma operação de reserva atómica.", "A unique primary key makes the insert the atomic claim operation."),
             Map.entry("Não coloques uma transacção externa neste método: uma inserção duplicada", "Do not put an outer transaction around this method: a duplicate insert"),
             Map.entry("tem de ser revertida independentemente antes de ser indicada como chave existente.", "must roll back independently before it is reported as an existing key."),
