@@ -218,15 +218,28 @@ final class SelfTestRunner {
     }
 
     private static boolean runPowerShellSyntax(Path script) throws IOException, InterruptedException {
-        String parser = "$tokens = $null; $errors = $null; "
-                + "[System.Management.Automation.Language.Parser]::ParseFile($args[0], [ref]$tokens, [ref]$errors) > $null; "
-                + "if ($errors.Count -gt 0) { $errors | ForEach-Object { [Console]::Error.WriteLine($_) }; exit 1 }";
-        Process process = new ProcessBuilder("pwsh", "-NoProfile", "-NonInteractive", "-Command",
-                parser, script.toAbsolutePath().toString()).redirectErrorStream(true).start();
-        try (InputStream output = process.getInputStream()) {
-            output.transferTo(java.io.OutputStream.nullOutputStream());
+        // Use -EncodedCommand so paths with spaces, accents or quotes are passed safely.
+        String scriptPath = script.toAbsolutePath().normalize().toString().replace("'", "''");
+        String parser = "$ErrorActionPreference = 'Stop'; "
+                + "$tokens = $null; $errors = $null; "
+                + "[System.Management.Automation.Language.Parser]::ParseFile('"
+                + scriptPath + "', [ref]$tokens, [ref]$errors) > $null; "
+                + "if ($errors.Count -gt 0) { "
+                + "$errors | ForEach-Object { [Console]::Error.WriteLine($_.ToString()) }; exit 1 }";
+        String encoded = java.util.Base64.getEncoder()
+                .encodeToString(parser.getBytes(StandardCharsets.UTF_16LE));
+        Process process = new ProcessBuilder("pwsh", "-NoLogo", "-NoProfile", "-NonInteractive",
+                "-EncodedCommand", encoded).redirectErrorStream(true).start();
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (InputStream stream = process.getInputStream()) {
+            stream.transferTo(output);
         }
-        return process.waitFor() == 0;
+        int exitCode = process.waitFor();
+        if (exitCode != 0) {
+            System.err.println("[self-test] PowerShell parser failed for " + script.getFileName() + ":");
+            System.err.println(output.toString(StandardCharsets.UTF_8));
+        }
+        return exitCode == 0;
     }
 
     private static boolean runBashSyntax(Path script) throws IOException, InterruptedException {
