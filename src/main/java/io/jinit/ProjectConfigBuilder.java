@@ -253,8 +253,19 @@ final class ProjectConfigBuilder {
         if (options.containsKey("--packages")) {
             selectedPackages = ProjectModuleCatalog.parsePackages(options.get("--packages"));
         } else {
-            // Present only packages supported by the Spring Boot version selected above.
-            Set<String> versionDependencies = new InitializrClient().dependencies(metadata, bootVersion);
+            // The metadata/client catalogue already belongs to the default Boot version.
+            // Other Boot versions need their own catalogue before showing package choices.
+            Set<String> versionDependencies;
+            if (bootVersion.equals(metadata.defaultBootVersion())) {
+                versionDependencies = metadata.dependencyIds();
+            } else {
+                try {
+                    versionDependencies = new InitializrClient().dependencies(metadata, bootVersion);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw interrupted;
+                }
+            }
             List<ProjectModuleCatalog.Choice> packageChoices =
                     ProjectModuleCatalog.packageChoices(versionDependencies);
             selectedPackages = packageChoices.isEmpty() ? Set.of()
