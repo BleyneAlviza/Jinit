@@ -57,6 +57,11 @@ jobs:
             --packages lombok \
             --output "$PROJECT_DIR"
           cd "$PROJECT_DIR/jinit-modules-check"
+          umask 077
+          bash ./scripts/bootstrap-env.sh
+          set -a
+          . ./.env
+          set +a
           bash ./mvnw --batch-mode --no-transfer-progress clean verify
       - name: Package Linux distribution and verify bundled runtime
         run: bash scripts/package.sh
