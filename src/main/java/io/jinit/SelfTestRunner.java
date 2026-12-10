@@ -73,7 +73,7 @@ final class SelfTestRunner {
         String mysqlDockerProfile = applicationDockerYml(mysqlDocker);
         require(mysqlDockerProfile.indexOf("spring:") == mysqlDockerProfile.lastIndexOf("spring:")
                         && mysqlDockerProfile.contains("jdbc:mysql://mysql:3306/app_db")
-                        && mysqlDockerProfile.contains("  data:\\n    redis:"),
+                        && mysqlDockerProfile.contains("  data:\n    redis:"),
                 "MySQL with Docker and Redis emits a single valid Spring YAML root"); checks++;
         require(configBuilder.profileDefaults("strict").maxRequests() == 60, "strict profile defaults"); checks++;
         require(configBuilder.parseDuration("30s", "test").equals(Duration.ofSeconds(30)), "duration parser"); checks++;
