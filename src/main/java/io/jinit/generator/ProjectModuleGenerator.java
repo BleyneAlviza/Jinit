@@ -22,6 +22,7 @@ public final class ProjectModuleGenerator {
                 case "audit" -> audit(p, root, pt);
                 case "secure-uploads" -> uploads(p, root, pt);
                 case "mfa-totp" -> mfa(p, root, pt);
+                case "webauthn" -> webauthn(p, root, pt);
                 case "ssrf-protection" -> ssrf(p, root, pt);
                 case "password-breach-check" -> breach(p, root, pt);
                 case "field-encryption" -> encryption(p, root, pt);
@@ -311,6 +312,55 @@ public final class ProjectModuleGenerator {
                 /** Implement RFC 6238 provisioning, replay prevention and recovery codes before enabling MFA. */
                 public interface TotpProvider { boolean %s(String subjectId, String oneTimeCode); }
                 """.formatted(basePackage, pt ? "verificarCodigo" : "verifyCode"));
+    }
+
+    private static void webauthn(String p, Path root, boolean pt) throws IOException {
+        String basePackage = p + ".modules.webauthn";
+        Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        write(base.resolve("WebAuthnCredential.java"), """
+                package %s;
+                import jakarta.persistence.Column;
+                import jakarta.persistence.Entity;
+                import jakarta.persistence.Id;
+                import jakarta.persistence.Table;
+                import java.time.Instant;
+                /** Credential material is sensitive; store public-key material only and encrypt metadata where appropriate. */
+                @Entity
+                @Table(name = "webauthn_credentials")
+                public class WebAuthnCredential {
+                    @Id
+                    @Column(nullable = false, length = 128)
+                    private String credentialId;
+                    @Column(nullable = false, length = 120)
+                    private String subjectId;
+                    @Column(nullable = false)
+                    private Instant createdAt = Instant.now();
+                    protected WebAuthnCredential() { }
+                    public WebAuthnCredential(String credentialId, String subjectId) {
+                        this.credentialId = credentialId;
+                        this.subjectId = subjectId;
+                    }
+                    public String getCredentialId() { return credentialId; }
+                    public String getSubjectId() { return subjectId; }
+                    public Instant getCreatedAt() { return createdAt; }
+                }
+                """.formatted(basePackage));
+        write(base.resolve("WebAuthnCredentialRepository.java"), """
+                package %s;
+                import org.springframework.data.jpa.repository.JpaRepository;
+                /** Spring Data repository methods remain in English by framework convention. */
+                public interface WebAuthnCredentialRepository extends JpaRepository<WebAuthnCredential, String> { }
+                """.formatted(basePackage));
+        write(base.resolve("WebAuthnChallengeStore.java"), """
+                package %s;
+                import java.time.Duration;
+                import java.util.Optional;
+                /** Implement as a one-time, short-lived store (prefer Redis) and consume challenges atomically. */
+                public interface WebAuthnChallengeStore {
+                    void %s(String challengeId, String subjectId, byte[] challenge, Duration ttl);
+                    Optional<byte[]> %s(String challengeId, String subjectId);
+                }
+                """.formatted(basePackage, pt ? "guardarDesafio" : "storeChallenge", pt ? "consumirDesafio" : "consumeChallenge"));
     }
 
     private static void ssrf(String p, Path root, boolean pt) throws IOException {
