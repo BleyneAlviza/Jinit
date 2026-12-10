@@ -62,6 +62,23 @@ class GeneratedSourceLocalizerTest {
         assertTrue(handler.contains("ex.estado()"));
         assertTrue(generatedTest.contains("service.registar("));
         assertTrue(generatedTest.contains("service.iniciarSessao("));
+
+        String allGeneratedSources;
+        try (var files = Files.walk(temp.resolve("src/main/java"))) {
+            allGeneratedSources = String.join("\\n", files
+                    .filter(Files::isRegularFile)
+                    .filter(file -> file.toString().endsWith(".java"))
+                    .map(file -> {
+                        try { return Files.readString(file); }
+                        catch (java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+                    }).toList());
+        }
+        assertTrue(allGeneratedSources.contains("Eventos de auditoria estruturados."));
+        assertTrue(allGeneratedSources.contains("Nunca aceita roles:"));
+        assertTrue(allGeneratedSources.contains("Erro genérico de autenticação:"));
+        assertFalse(allGeneratedSources.contains("Structured audit events."));
+        assertFalse(allGeneratedSources.contains("Never accepts roles:"));
+        assertFalse(allGeneratedSources.contains("Generic authentication error:"));
     }
 
 }
