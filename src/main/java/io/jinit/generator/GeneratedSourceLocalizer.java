@@ -32,6 +32,7 @@ public final class GeneratedSourceLocalizer {
             Map.entry("Uma chave primária única torna a inserção uma operação de reserva atómica.", "A unique primary key makes the insert the atomic claim operation."),
             Map.entry("Não coloques uma transacção externa neste método: uma inserção duplicada", "Do not put an outer transaction around this method: a duplicate insert"),
             Map.entry("tem de ser revertida independentemente antes de ser indicada como chave existente.", "must roll back independently before it is reported as an existing key."),
+            Map.entry("Só é armazenado um hash SHA-256 com namespace; a chave do cliente nunca é persistida.", "Only a namespaced SHA-256 digest is stored; the client key is never persisted."),
             Map.entry("Adapter de desenvolvimento. Nunca regista o conteúdo da mensagem nem credenciais.", "Development adapter. It never logs message content or credentials."),
             Map.entry("Nunca passes passwords, tokens, credenciais de pagamento ou dados pessoais em bruto para este adapter de auditoria.", "Never pass passwords, tokens, payment credentials or raw personal data to this audit adapter."),
             Map.entry("Apenas allowlist exacta de hostname; adiciona validação DNS/faixas IP e redirects antes de produção.", "Exact hostname allowlist only; add DNS/IP-range pinning and redirect validation before production use."),
