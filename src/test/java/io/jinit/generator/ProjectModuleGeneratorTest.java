@@ -29,6 +29,8 @@ class ProjectModuleGeneratorTest {
         String webhook = Files.readString(base.resolve("webhooks/WebhookSignatureVerifier.java"));
         assertTrue(gateway.contains("iniciarPagamento"));
         assertTrue(payment.contains("throw new IllegalStateException"));
+        String paymentRequest = Files.readString(base.resolve("payments/domain/PaymentRequest.java"));
+        assertTrue(paymentRequest.contains("@NotNull @Positive BigDecimal amount"));
         assertTrue(webhook.contains("HmacSHA256"));
         assertTrue(webhook.contains("MessageDigest.isEqual"));
         assertTrue(Files.exists(base.resolve("idempotency/IdempotencyService.java")));
@@ -42,6 +44,10 @@ class ProjectModuleGeneratorTest {
         assertTrue(Files.exists(base.resolve("WebAuthnCredential.java")));
         String challenges = Files.readString(base.resolve("WebAuthnChallengeStore.java"));
         assertTrue(challenges.contains("guardarDesafio"));
+        String credential = Files.readString(base.resolve("WebAuthnCredential.java"));
+        assertTrue(credential.contains("publicKeyCose"));
+        assertTrue(credential.contains("signCount"));
+        assertTrue(credential.contains("@Version"));
         assertTrue(Files.exists(temp.resolve("docs/modules/WEBAUTHN.md")));
     }
 
