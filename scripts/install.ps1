@@ -26,7 +26,15 @@ try {
     if (Test-Path $temp) { Remove-Item $temp -Recurse -Force }
 }
 $shim = Join-Path $binDir "jinit.cmd"
-@("@echo off", '"%~dp0..\app\jinit.exe" %*', "exit /b %ERRORLEVEL%") | Set-Content -Path $shim -Encoding ascii
+@(
+    "@echo off",
+    'if /I "%~1"=="update" (',
+    '  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\app\update.ps1"',
+    '  exit /b %ERRORLEVEL%',
+    ')',
+    '"%~dp0..\app\jinit.exe" %*',
+    "exit /b %ERRORLEVEL%"
+) | Set-Content -Path $shim -Encoding ascii
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $parts = @($userPath -split ";" | Where-Object { $_ -and $_.TrimEnd([char]92) -ne $binDir.TrimEnd([char]92) })
 $newPath = (@($parts) + $binDir) -join ";"
