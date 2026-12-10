@@ -87,8 +87,8 @@ Non-interactive example:
 jinit --lang en create --non-interactive --name api \
   --package ao.demo.api --java 21 --spring-boot 4.2.0 \
   --project-language en --architecture modular --db h2 \
-  --docker false --security-profile development --authentication jwt \\
-  --components controller,service,repository,dto,entity \\
+  --docker false --security-profile development --authentication jwt \
+  --components controller,service,repository,dto,entity \
   --modules payments,audit
 ```
 
@@ -96,7 +96,7 @@ jinit --lang en create --non-interactive --name api \
 
 The architecture (Layered, Hexagonal, Clean or Modular) defines the overall organization. Separately, choose the building blocks to generate: `controller`, `service`, `repository`, `entity`, `dto`, `mapper`, `exception` and `configuration`.
 
-You can also select functional modules: `payments`, `webhooks`, `idempotency`, `notifications`, `audit`, `secure-uploads`, `mfa-totp`, `webauthn`, `ssrf-protection`, `password-breach-check`, `field-encryption` and `observability`. JInit resolves known prerequisites and dependencies, validates the choices and records them in `jinit-manifest.json`. For example, `payments` automatically enables `webhooks` and `idempotency`, requires a database and adds JPA.
+You can also select functional modules: `payments`, `webhooks`, `idempotency`, `notifications`, `audit`, `secure-uploads`, `mfa-totp`, `webauthn`, `ssrf-protection`, `password-breach-check`, `field-encryption`, `observability`, `account-recovery`, `resource-ownership` and `supply-chain-security`. JInit resolves known prerequisites and dependencies, validates the choices and records them in `jinit-manifest.json`. For example, `payments` automatically enables `webhooks` and `idempotency`, requires a database and adds JPA.
 
 Use `--components` and `--modules` in non-interactive mode, with comma-separated IDs. Technical module terms and security attributes intentionally remain in English.
 
