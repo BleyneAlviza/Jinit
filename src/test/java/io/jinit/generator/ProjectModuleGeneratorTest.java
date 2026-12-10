@@ -36,10 +36,12 @@ class ProjectModuleGeneratorTest {
         assertTrue(gateway.contains("Porta do fornecedor:"));
         assertFalse(gateway.contains("Provider port:"));
         assertTrue(payment.contains("throw new IllegalStateException"));
-        assertTrue(paymentService.contains("idempotency.reservar(idempotencyKey)"));
+        assertTrue(paymentService.contains("idempotency.reservar(\"payments\", idempotencyKey)"));
         assertTrue(paymentService.contains("Chave de idempotência já utilizada"));
         assertTrue(paymentController.contains("@RequestHeader(\"Idempotency-Key\")"));
         assertTrue(idempotencyService.contains("repository.saveAndFlush"));
+        assertTrue(idempotencyService.contains("MessageDigest.getInstance(\"SHA-256\")"));
+        assertTrue(idempotencyService.contains("namespace + \":\" + key"));
         assertTrue(idempotencyService.contains("DataIntegrityViolationException"));
         assertTrue(idempotencyService.contains("Não coloques uma transacção externa"));
         String paymentRequest = Files.readString(base.resolve("payments/domain/PaymentRequest.java"));
