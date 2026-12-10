@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0-rc.1 — 10-12-2026 (pré-release)
+
+Remediação completa das seis observações da validação externa, com testes de regressão:
+
+- **F1 (crítico) timeout de processos:** novo `ProcessRunner` com drenagem concorrente limitada, timeout independente da leitura, terminação graciosa/forçada e resultado estruturado; migrados `JavaToolchainManager`, menus de terminal e diagnóstico.
+- **F2 (crítico) idempotência de pagamentos (projectos gerados):** ciclo de vida `IN_PROGRESS/SUCCEEDED/RETRYABLE_FAILURE/PERMANENT_FAILURE/UNKNOWN` com fingerprint SHA-256 do pedido, expiração da reserva, chave estável do fornecedor, replay de respostas e reconciliação de UNKNOWN sem nova cobrança.
+- **F3 (crítico) diagnóstico:** credenciais Redis apenas do ambiente do processo; passwords do `.env` do projecto nunca são enviadas nem registadas; falha de autenticação distinta e sem segredos nas saídas.
+- **F4 (médio) `start`:** `ProjectScriptGuard` rejeita scripts (wrapper Maven, bootstrap, Compose) que escapam à raiz do projecto por symlink/junction, revalidando imediatamente antes da execução.
+- **F5 (médio) webhooks (gerados):** fingerprint canónica do payload verificado (insensível a formatação); mesmo ID + mesmo fingerprint = replay aceite; mesmo ID + dados diferentes = `409` registado como conflito de segurança, sem substituir o original.
+- **F6 (médio) arquitectura Modular:** documentada honestamente como package-modular num módulo Maven único, não JPMS, com evidência e caminho de migração em `docs/MODULAR.md` (os JARs Spring actuais são automatic modules sem `module-info`).
+- Refactor: `JInit.java` de 1045 para ~570 linhas (`StartCommand`, `DoctorCommand`, `CreateCommand` extraídos, comportamento CLI preservado).
+- Release: validação explícita de versão no workflow (dispatch manual nunca usa o nome da branch), tags `-rc.*` publicadas como pré-release, actualizadores com token fora da linha de comandos, atalho já-actualizado e rejeição de ligações perigosas nos pacotes; harness `scripts/test-update.sh` em CI.
+- Suite JInit: 166 testes (0 falhas); projecto gerado com todos os módulos: 35 testes (0 falhas), incluindo os novos testes gerados de pagamentos/webhooks. CI e segurança aprovadas (runs 48624471222 / 48624471006).
+
+A release estável `v1.0.0` permanece bloqueada até à validação manual do proprietário (Linux) e do professor (Windows) — ver `docs/RC_TESTING_LINUX.md` e `docs/RC_TESTING_WINDOWS.md`.
+
 ## Validação CI — 10-12-2026
 
 - CI #291 aprovada em Linux e Windows, com JDK 21 e 25.

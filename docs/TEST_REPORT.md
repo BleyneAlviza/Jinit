@@ -3,19 +3,19 @@
 ## Identificação
 
 - Branch: `feat/1.0.0`
-- Commit: `6c1d8129ca850e35d625d005497e569de4ad3317`
-- Execução CI: [48544871621](https://github.com/BleyneAlviza/Jinit/actions/runs/48544871621)
-- Execução Security: [48544871525](https://github.com/BleyneAlviza/Jinit/actions/runs/48544871525)
+- Commit: `03bba3becb55ffd02833df15f1300a96ffaafc0b`
+- Execução CI: [48624471222](https://github.com/BleyneAlviza/Jinit/actions/runs/48624471222)
+- Execução Security: [48624471006](https://github.com/BleyneAlviza/Jinit/actions/runs/48624471006)
 - Data: 10-12-2026
 
 ## 1. Suite do JInit
 
 | Sistema | Runtime | Testes | Falhas | Erros | Ignorados | Resultado |
 |---|---:|---:|---:|---:|---:|---|
-| Linux x64 | JDK 21 | 142 | 0 | 0 | 1 | PASS |
-| Linux x64 | JDK 25 | 142 | 0 | 0 | 1 | PASS |
-| Windows x64 | JDK 21 | 142 | 0 | 0 | 5 | PASS |
-| Windows x64 | JDK 25 | 142 | 0 | 0 | 5 | PASS |
+| Linux x64 | JDK 21 | 166 | 0 | 0 | 1 | PASS |
+| Linux x64 | JDK 25 | 166 | 0 | 0 | 1 | PASS |
+| Windows x64 | JDK 21 | 166 | 0 | 0 | 5 | PASS |
+| Windows x64 | JDK 25 | 166 | 0 | 0 | 5 | PASS |
 
 Os testes ignorados são condicionais ao sistema operativo/ambiente. Todas as quatro execuções terminaram em `BUILD SUCCESS`.
 
@@ -30,6 +30,19 @@ A suite cobre CLI, menus, validação de opções, configuração, catálogo de 
 | Windows x64, JDK 21 | 69 | PASS |
 | Windows x64, JDK 25 | 69 | PASS |
 
+## 2b. Remediações de segurança 1.0.0 (F1–F6)
+
+| Finding | Evidência |
+|---|---|
+| F1 timeout de processos | `ProcessRunnerTest` 9/9: sucesso, exit≠0, comando que nunca termina (retorno limitado), flood stdout/stderr/ambos, binário inexistente, interrupção com flag restaurada; `JavaToolchainManager` e `Doctor` migrados para execução limitada |
+| F2 idempotência de pagamentos | `PaymentIdempotencyTest` gerado 8/8 num projecto real: sucesso+replay, mesma chave/payload diferente, falha retentável com retry, falha permanente, UNKNOWN reconciliado sem nova cobrança, reserva expirada reclamada, concorrência mesma chave (1 cobrança) e chaves diferentes |
+| F3 diagnóstico/Redis | `DoctorRedisSecurityTest` 6/6: password do `.env` do projecto nunca é enviada (AUTH só com credenciais do ambiente), falha de AUTH distinta e sem segredo nas saídas, `.env` malicioso tratado como dados literais |
+| F4 symlink traversal | `ProjectScriptGuardTest` 9/9: script válido, symlink interno, symlink para fora, pasta-pai simbólica para fora, `..`, ausente e directório rejeitados; `start` revalida imediatamente antes de executar |
+| F5 webhooks | `WebhookIdempotencyTest` gerado 6/6: novo, duplicado exacto, duplicado reformatado (mesmo negócio), mesmo ID/dados diferentes → CONFLICT/409, assinatura inválida → 401, concorrência 8 entregas → 1 registo |
+| F6 modular ≠ JPMS | Limitação documentada com evidência em `docs/MODULAR.md`; teste estrutural confirma ausência de `module-info.java` e presença de `SharedKernel` com aviso explícito |
+
+Refactor: `JInit.java` de 1045 para ~570 linhas (extraídos `StartCommand`, `DoctorCommand`, `CreateCommand`); contratos CLI e geração verdes na suite completa.
+
 ## 3. Integração de projecto gerado — todos os módulos
 
 Executado no job Linux/JDK 21:
@@ -41,7 +54,7 @@ Executado no job Linux/JDK 21:
 - Lombok como pacote adicional;
 - projecto em português.
 
-Resultado do Maven Wrapper no projecto gerado: **21 testes, 0 falhas, 0 erros, 2 ignorados; BUILD SUCCESS**.
+Resultado do Maven Wrapper no projecto gerado: **35 testes, 0 falhas, 0 erros, 2 ignorados; BUILD SUCCESS** (inclui `PaymentIdempotencyTest` 8/8 e `WebhookIdempotencyTest` 6/6).
 
 A integração confirmou que o projecto completo é gerado, resolve dependências, compila e passa os testes presentes. Os módulos que são apenas contratos/scaffolds continuam explicitamente assinalados em SECURITY-SCOPE.md.
 
@@ -81,7 +94,8 @@ São artefactos de CI com expiração, não uma release publicada.
 - Protecção SSRF completa contra DNS rebinding, IPs privados e redirects.
 - Integração real de password breach check e field encryption com KMS/Vault.
 - Pentest independente, DAST, fuzzing e testes de carga.
-- Publicação da release/tag 1.0.0.
+- Validação manual do RC: `docs/RC_TESTING_LINUX.md` (proprietário) e `docs/RC_TESTING_WINDOWS.md` (professor).
+- Publicação da release estável 1.0.0 (bloqueada até às duas validações manuais).
 
 ## Conclusão
 
