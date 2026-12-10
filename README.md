@@ -26,7 +26,7 @@ MFA, recuperação de password, verificação de email, OAuth2/OIDC e `jinit upd
 ## Requisitos
 
 - Para compilar o JInit a partir do código-fonte: JDK 21 ou superior.
-- Para executar um JAR pré-compilado ou a instalação no PATH: runtime Java 21 ou superior (JRE ou JDK).
+- Para executar directamente um JAR pré-compilado: runtime Java 21+; as instalações app-image Linux/Windows incluem runtime.
 - As app-images Linux e Windows criadas por `jpackage` incluem o seu próprio runtime; não exigem Java instalado no anfitrião.
 - Para gerar projectos: acesso à Internet para `start.spring.io`.
 - Para compilar o projecto gerado: o JDK seleccionado e acesso ao Maven Central.
@@ -49,6 +49,8 @@ Para usar globalmente no Ubuntu:
 export PATH="$HOME/.local/bin:$PATH"
 jinit --version
 ```
+
+O instalador Linux copia a app-image com runtime incluído para `~/.local/lib/jinit/app`; depois da instalação não precisas de Java separado no PATH.
 
 ## Consultar versões Java e Spring Boot
 
