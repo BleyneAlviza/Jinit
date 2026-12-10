@@ -89,7 +89,7 @@ public final class CheckboxMenu {
     public Set<String> select(String title, List<Choice> choices, Set<String> defaults) throws IOException {
         if (choices == null || choices.isEmpty()) return Set.of();
         Set<String> selected = defaults == null ? Set.of() : new LinkedHashSet<>(defaults);
-        if (System.console() != null && !"true".equalsIgnoreCase(System.getenv("CI"))) {
+        if (console.isInteractiveTerminal() && !"true".equalsIgnoreCase(System.getenv("CI"))) {
             try {
                 if (isWindows()) return selectWithWindowsKeys(title, choices, selected);
                 return selectWithPosixKeys(title, choices, selected);
