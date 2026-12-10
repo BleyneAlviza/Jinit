@@ -691,8 +691,12 @@ final class ProjectTemplates {
             $parent = Split-Path -Parent $root
             $archive = Join-Path $parent "$name-source.zip"
             if (Test-Path $archive) { Remove-Item $archive -Force }
-            $excluded = @(".env", ".git", "target", "build", "dist", ".idea", ".vscode", "node_modules")
-            $items = Get-ChildItem -Force | Where-Object { $_.Name -notin $excluded } | ForEach-Object { $_.FullName }
+            $excluded = @(".git", "target", "build", "dist", ".idea", ".vscode", "node_modules")
+            $items = Get-ChildItem -Force | Where-Object {
+                $name = $_.Name
+                $isSecretEnv = $name -eq ".env" -or ($name.StartsWith(".env.") -and $name -ne ".env.example")
+                -not $isSecretEnv -and $name -notin $excluded
+            } | ForEach-Object { $_.FullName }
             if (-not $items) { throw "No project files found to package." }
             Compress-Archive -Path $items -DestinationPath $archive -CompressionLevel Optimal
             Get-FileHash -Path $archive -Algorithm SHA256
