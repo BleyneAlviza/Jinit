@@ -21,7 +21,7 @@ Princípio: **Seguro por omissão. Configurável por desenho. Fácil de entender
 | Diagnóstico e arranque | `doctor`, `doctor --fix`, `verify`, `start` e `self-test` |
 | Instalação | App-image Linux/Windows com runtime incluído, instalação por utilizador no PATH e pacote de código-fonte |
 
-MFA, recuperação de password, verificação de email, OAuth2/OIDC e `jinit update` ainda não estão implementados.
+MFA TOTP e WebAuthn geram contratos iniciais, não uma implementação completa do protocolo. Recuperação de password, verificação de email e OAuth2/OIDC não estão incluídos. `jinit update` actualiza a instalação a partir da última GitHub Release.
 
 ## Requisitos
 
@@ -77,7 +77,7 @@ A instalação é por utilizador através do SDKMAN; não executa `sudo` nem sub
 jinit --lang pt create
 ```
 
-O assistente apresenta Java e Spring Boot suportados, assinala a recomendação e indica o JDK instalado. Podes escolher outra versão compatível. O idioma da interface (`--lang`) é independente do idioma da documentação gerada (`--project-language`). Pastas, packages, classes e identificadores técnicos mantêm nomes em inglês por convenção Java; não são traduzidos.
+O assistente apresenta Java e Spring Boot suportados, assinala a recomendação e indica o JDK instalado. Podes escolher outra versão compatível. O idioma da interface (`--lang`) é independente do idioma do código e da documentação (`--project-language`). Em projectos `pt`, os métodos próprios do JInit e os comentários dos scaffolds são gerados em português; em `en`, em inglês. Packages, pastas, classes, nomes de módulos, opções e atributos de segurança permanecem em inglês. Métodos exigidos por Java/Spring/JPA e contratos de bibliotecas também permanecem em inglês para preservar compatibilidade.
 
 Exemplo não interactivo:
 
@@ -85,8 +85,20 @@ Exemplo não interactivo:
 jinit --lang pt create --non-interactive --name api \
   --package ao.demo.api --java 21 --spring-boot 4.2.0 \
   --project-language pt --architecture modular --db h2 \
-  --docker false --security-profile development --authentication jwt
+  --docker false --security-profile development --authentication jwt \\
+  --components controller,service,repository,dto,entity \\
+  --modules payments,audit
 ```
+
+### Componentes e módulos seleccionáveis
+
+A arquitectura (Layered, Hexagonal, Clean ou Modular) define a organização geral. Separadamente, escolhes as peças que queres gerar: `controller`, `service`, `repository`, `entity`, `dto`, `mapper`, `exception` e `configuration`.
+
+Também podes escolher módulos funcionais: `payments`, `webhooks`, `idempotency`, `notifications`, `audit`, `secure-uploads`, `mfa-totp`, `webauthn`, `ssrf-protection`, `password-breach-check`, `field-encryption` e `observability`. O JInit acrescenta dependências e pré-requisitos conhecidos, valida as escolhas e regista-as em `jinit-manifest.json`. Por exemplo, `payments` activa automaticamente `webhooks` e `idempotency`, exige uma base de dados e acrescenta JPA.
+
+As escolhas podem ser passadas no modo não interactivo com `--components` e `--modules`, usando IDs separados por vírgulas. Os termos técnicos dos módulos e os atributos de segurança permanecem em inglês.
+
+**Limites importantes:** os módulos de pagamentos, WebAuthn, MFA, uploads, SSRF, cifragem e verificação de passwords expostas incluem scaffolds/contratos iniciais. Não substituem a integração e validação do fornecedor, o armazenamento atómico, o antivírus, o KMS ou a implementação completa do protocolo. O gateway de pagamento gerado falha de forma segura até ser configurado; nunca declara uma cobrança como concluída por omissão.
 
 Confirma a versão Spring Boot disponível em `jinit versions`; não assumes que a versão do exemplo continuará a ser a predefinição no futuro.
 
