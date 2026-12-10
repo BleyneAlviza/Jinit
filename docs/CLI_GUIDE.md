@@ -1,97 +1,132 @@
-# Guia da CLI do JInit
+# Guia da CLI do JInit 1.0.0-SNAPSHOT
 
 ## Requisitos
 
-- JDK 21 ou superior para compilar e executar o próprio JInit.
-- Ligação à Internet para consultar o Spring Initializr e descarregar o projecto base.
+- JDK 21+ para compilar o próprio JInit.
+- Internet para consultar o Spring Initializr e descarregar o projecto e dependências.
 - Maven Wrapper no projecto gerado; Maven global é opcional.
-- Docker apenas quando o utilizador escolher executar serviços por contentores.
-- SDKMAN opcional para instalar e fixar outras versões Java por utilizador.
+- Docker é opcional e só é necessário quando o projecto usa serviços em contentores.
+- SDKMAN é opcional para instalar/fixar outras versões Java.
 
-## Comandos
+## Comandos principais
 
-```bash
-jinit create
-jinit --lang pt create
-jinit --lang en create
-jinit versions
-jinit java current
-jinit java list
-jinit java install 25-tem
-jinit java pin 25-tem .
-jinit doctor .
-jinit doctor --fix .
-jinit verify .
-jinit start . --dry-run
-jinit start . --yes
-jinit self-test
-jinit config language
-jinit config set language pt
-jinit add authentication ./project --yes
-jinit --version
-```
+    jinit create
+    jinit --lang pt create
+    jinit --lang en create
+    jinit versions
+    jinit java current
+    jinit java list
+    jinit java install 25-tem
+    jinit java pin 25-tem .
+    jinit doctor .
+    jinit doctor --fix .
+    jinit verify .
+    jinit start . --dry-run
+    jinit start . --yes
+    jinit self-test
+    jinit config language
+    jinit config set language pt
+    jinit add authentication ./project --yes
+    jinit update
+    jinit --version
 
-`versions` consulta os catálogos de Java/Spring Boot do Initializr e a recomendação LTS. `java current` detecta o JDK activo; `java list` mostra instalações e candidatos SDKMAN; `java install` instala um candidato SDKMAN; `java pin` grava `.sdkmanrc` por projecto.
+versions consulta os catálogos Java/Spring Boot do Initializr e a recomendação LTS. java current detecta o JDK activo; java list mostra instalações e candidatos SDKMAN; java install instala um candidato SDKMAN; java pin grava .sdkmanrc por projecto. update procura a última GitHub Release, verifica os checksums e actualiza a app-image instalada.
 
-`create` pode ser interactivo ou não-interactivo. Opções relevantes:
+## Criar projectos
 
-- `--java <versão>`: Java-alvo do projecto.
-- `--spring-boot <versão>`: versão Spring Boot seleccionada.
-- `--project-language pt|en`: idioma da documentação gerada.
-- `--lang pt|en`: idioma da interface JInit.
-- `--architecture layered|hexagonal|clean|modular`: arquitectura do código gerado.
-- `--db postgres|h2|none`: base de dados.
-- `--docker true|false`: infraestrutura Docker e `compose.yaml`.
-- `--security-profile development|standard|strict|custom`: baseline de segurança.
-- `--rate-limit true|false`, `--rate-limit-max`, `--rate-limit-window`, `--rate-limit-ban-duration`, `--rate-limit-fail-mode`: limitação de pedidos.
-- `--authentication jwt|none`: autenticação local; `none` é a predefinição.
-- `--password-encoder bcrypt|argon2id`, `--login-identifier email|username`, `--public-registration true|false`: política de autenticação.
-- `--access-token-ttl` e `--refresh-token-ttl`: duração dos tokens; o access token tem máximo de 1 hora.
-- `--output <pasta>` e `--non-interactive`: destino e execução sem perguntas.
+create pode ser interactivo ou não-interactivo. Opções relevantes:
 
-O assistente assinala a recomendação LTS, a predefinição do Initializr e o JDK instalado. A recomendação não é uma imposição: o utilizador escolhe qualquer versão apresentada como suportada.
+| Opção | Descrição |
+|---|---|
+| --name | Nome do projecto |
+| --package | Package Java base |
+| --java | Versão Java-alvo |
+| --spring-boot | Versão Spring Boot |
+| --project-language pt|en | Idioma do código e documentação gerados |
+| --lang pt|en | Idioma da interface JInit |
+| --architecture layered|hexagonal|clean|modular | Arquitectura do projecto |
+| --db postgres|mysql|h2|none | Base de dados |
+| --docker true|false | Infraestrutura Docker e compose.yaml |
+| --security-profile development|standard|strict|custom | Perfil de segurança |
+| --authentication jwt|none | Autenticação local; JWT é a predefinição |
+| --password-encoder bcrypt|argon2id | Codificador de passwords |
+| --login-identifier email|username | Identificador de login |
+| --public-registration true|false | Registo público; desactivado por omissão |
+| --access-token-ttl | Duração do access token |
+| --refresh-token-ttl | Duração do refresh token |
+| --rate-limit true|false | Activar/desactivar rate limiting |
+| --rate-limit-max | Pedidos permitidos por janela |
+| --rate-limit-window | Duração da janela |
+| --rate-limit-ban-duration | Duração do bloqueio temporário |
+| --rate-limit-fail-mode fail-open|fail-closed | Comportamento quando o armazenamento Redis falha |
+| --components | Componentes estruturais separados por vírgulas |
+| --modules | Módulos funcionais separados por vírgulas |
+| --packages | IDs de pacotes adicionais do Spring Initializr separados por vírgulas |
+| --output | Pasta de destino |
+| --non-interactive | Não apresentar perguntas adicionais |
 
-Erros de opções inválidas são detectados antes de qualquer pedido de rede. Em modo não-interactivo, combinações incompatíveis (por exemplo autenticação sem base de dados ou registo público sem autenticação) são rejeitadas com uma mensagem accionável.
+Exemplo:
 
-## Diagnóstico e reparação segura
+    jinit --lang pt create --non-interactive --name pagamentos-api --package ao.demo.pagamentos --java 21 --project-language pt --architecture modular --db h2 --docker false --security-profile standard --authentication jwt --components controller,service,repository,entity,dto,mapper --modules payments,audit --packages lombok,mapstruct --output ./pagamentos-api
 
-```bash
-jinit doctor ./api
-jinit doctor --fix ./api
-```
+Confirma as versões disponíveis em jinit versions; valores de exemplo não garantem que uma versão permaneça no catálogo futuro.
 
-`doctor` verifica o runtime do JInit, `JAVA_HOME`, o compilador `javac` face ao Java-alvo do projecto, Maven, `mvnw`, permissões dos scripts, `.env` e respectivo segredo JWT, coerência do manifesto, perfil de segurança, Docker, Redis, PostgreSQL e portas em uso. Redis só passa após resposta `PONG` (e `AUTH`, quando configurado); PostgreSQL é verificado apenas ao nível da porta TCP, sem autenticar credenciais ou consultar a base de dados.
+### Arquitectura, componentes, módulos e pacotes
 
-`doctor --fix` só executa reparações seguras e idempotentes: adiciona permissão de execução a `mvnw` e aos scripts gerados conhecidos e repõe `.env` com permissões `600`. Recusa caminhos fora do projecto e não segue links simbólicos. Se o diagnóstico encontrar erros bloqueantes, o comando termina com código diferente de zero mesmo depois das reparações.
+A arquitectura define a organização geral: Layered, Hexagonal, Clean ou Modular Monolith. Separadamente, o utilizador pode seleccionar qualquer combinação dos componentes controller, service, repository, entity, dto, mapper, exception e configuration. O JInit coloca os ficheiros nas pastas próprias da arquitectura seleccionada.
 
-## Arranque guiado
+Os módulos funcionais incluem:
 
-```bash
-jinit start ./api --dry-run
-jinit start ./api
-jinit start ./api --yes
-jinit start ./api --no-docker
-```
+- Payments, Webhooks e Idempotency;
+- Account Recovery e Resource Ownership;
+- Notifications e Audit;
+- Secure Uploads, MFA TOTP, WebAuthn, SSRF Protection, Password Breach Check e Field Encryption;
+- Observability e Supply Chain Security.
 
-`start` exige um projecto JInit com manifesto. Mostra o plano, pede consentimento para criar `.env` com segredos aleatórios e, quando o projecto exige serviços e o Docker está disponível, pergunta antes de executar `docker compose up -d`. Depois aguarda até 60 segundos por Redis (`PING`/`PONG`) e pela porta TCP do PostgreSQL. Só arranca `./mvnw spring-boot:run` depois de os serviços passarem estes controlos. `--dry-run` não cria ficheiros; `--yes` aceita as perguntas; `--no-docker` assume serviços externos já configurados. Se Redis/PostgreSQL estiverem em baixo, termina com código 3 e não inicia a aplicação.
+O resolvedor acrescenta pré-requisitos e dependências conhecidos. Por exemplo, Payments inclui Webhooks e Idempotency, exige autenticação e uma base de dados persistente; Webhooks exige armazenamento persistente para deduplicação de eventos.
 
-## Opções de autenticação
+--packages apresenta dependências disponibilizadas pelo catálogo Spring Initializr para a versão Spring Boot escolhida. Os IDs são validados antes de serem enviados ao Initializr; os pacotes obrigatórios e drivers seleccionados por outras opções não precisam de ser seleccionados outra vez.
 
-```bash
-jinit add authentication ./api --yes \
-  --password-encoder bcrypt --login-identifier email --public-registration false
-```
-
-`add authentication` altera apenas projectos com manifesto JInit. Faz preflight de conflitos, protege links simbólicos, pede confirmação e só altera o POM depois de aceite. As opções disponíveis são `--password-encoder bcrypt|argon2id`, `--login-identifier email|username` e `--public-registration true|false`. Revê sempre o plano apresentado antes de usar `--yes`.
+A selecção interactiva utiliza checkboxes. Em terminais compatíveis, usa setas, Espaço para marcar/desmarcar, C para limpar e Enter para confirmar. A disposição adapta-se a uma, duas ou três colunas. Em CI, scripts e sessões sem TTY, permanece o fallback numerado.
 
 ## Idioma versus identificadores técnicos
 
-O idioma da interface e o idioma da documentação são opções independentes. Pastas, packages, nomes de classes e identificadores técnicos permanecem em inglês para manter convenções Java/Spring e compatibilidade com ferramentas. Traduzir `authentication` para `autenticacao`, por exemplo, não é necessário para gerar documentação em português e pode prejudicar consistência entre módulos e bibliotecas.
+O idioma da interface e o idioma do projecto são independentes. Em projectos pt, os métodos de negócio próprios do JInit e os comentários gerados são escritos em português; em projectos en, são escritos em inglês.
+
+Os nomes de classes, packages, pastas, módulos, flags e atributos de segurança permanecem em inglês. Métodos obrigatórios de Java/Spring/JPA, métodos derivados de Spring Data e contratos de bibliotecas também permanecem em inglês para não quebrar convenções externas.
+
+## Diagnóstico e reparação segura
+
+    jinit doctor ./api
+    jinit doctor --fix ./api
+
+doctor verifica o runtime do JInit, JAVA_HOME, javac face ao Java-alvo, Maven, mvnw, permissões dos scripts, .env e segredos, coerência do manifesto, perfil de segurança, Docker/Compose, Redis, PostgreSQL/MySQL e portas em uso.
+
+doctor --fix só executa reparações seguras e idempotentes: torna scripts gerados conhecidos executáveis e repõe .env com permissões 600. Recusa caminhos fora do projecto e não segue links simbólicos. Se o diagnóstico encontrar erros bloqueantes, termina com código diferente de zero.
+
+## Arranque guiado
+
+    jinit start ./api --dry-run
+    jinit start ./api
+    jinit start ./api --yes
+    jinit start ./api --no-docker
+
+start exige um projecto com manifesto JInit. Mostra o plano, pede consentimento para criar .env com segredos aleatórios e, quando os serviços são necessários e Docker está disponível, pode executar docker compose up -d após confirmação. Aguarda Redis e PostgreSQL quando configurados; só inicia a aplicação depois dos controlos de disponibilidade. --dry-run não cria ficheiros; --yes aceita as perguntas; --no-docker assume serviços externos.
+
+## Opções de autenticação
+
+    jinit add authentication ./api --yes --password-encoder argon2id --login-identifier email --public-registration false
+
+add authentication altera apenas projectos gerados pelo JInit. Faz preflight de conflitos, protege links simbólicos, apresenta o plano e só altera o POM depois de aceite. Não é um migrador universal para qualquer aplicação Spring Boot.
+
+## Segurança dos módulos
+
+Payments exige autenticação, base de dados e Idempotency-Key. O JInit armazena hash SHA-256 namespaced, não a chave original; o scaffold não implementa expiração/retention nem replay da resposta original. O gateway de pagamento predefinido falha de forma segura e tem de ser substituído por um adapter real.
+
+Webhooks só abre a rota pública de callback quando o módulo é seleccionado. O endpoint valida HMAC-SHA256, timestamp com tolerância de cinco minutos e ID do evento; o armazenamento guarda ID e hash do payload para deduplicação. Confirma o formato de assinatura do fornecedor e implementa processamento/reconciliação server-to-server antes de produção.
+
+Os restantes módulos podem incluir interfaces e scaffolds, não integrações completas. Consulta docs/SECURITY-SCOPE.md e docs/OWASP-COVERAGE.md antes de os utilizar em produção.
 
 ## Packages Java
 
-Use packages qualificados como `ao.exemplo.api`. Um package de segmento único é válido pela linguagem Java, mas não segue a convenção habitual de domínio invertido e pode gerar um aviso.
-
-## Adicionar autenticação a projecto existente
-
-`jinit add authentication [pasta]` destina-se a projectos gerados pelo JInit. O comando analisa o manifesto, verifica conflitos, apresenta o plano e pede confirmação. Use `--yes` apenas depois de rever o alvo. Não é um migrador universal para qualquer aplicação Spring Boot.
+Usa packages qualificados, por exemplo ao.exemplo.api. Um package de segmento único é válido em Java, mas não segue a convenção habitual de domínio invertido e pode gerar um aviso.
