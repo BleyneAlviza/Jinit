@@ -22,6 +22,7 @@ public final class ProjectModuleCatalog {
             new Definition(new Choice("audit", "module.audit.title", "module.audit.desc"), Set.of(), Set.of(), false),
             new Definition(new Choice("secure-uploads", "module.secure-uploads.title", "module.secure-uploads.desc"), Set.of(), Set.of(), false),
             new Definition(new Choice("mfa-totp", "module.mfa-totp.title", "module.mfa-totp.desc"), Set.of(), Set.of(), false),
+            new Definition(new Choice("webauthn", "module.webauthn.title", "module.webauthn.desc"), Set.of(), Set.of("data-jpa"), true),
             new Definition(new Choice("ssrf-protection", "module.ssrf-protection.title", "module.ssrf-protection.desc"), Set.of(), Set.of(), false),
             new Definition(new Choice("password-breach-check", "module.password-breach-check.title", "module.password-breach-check.desc"), Set.of(), Set.of(), false),
             new Definition(new Choice("field-encryption", "module.field-encryption.title", "module.field-encryption.desc"), Set.of(), Set.of(), false),
