@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.3 — 10-12-2026 (pré-release)
+
+Publica-se a `v1.0.0-rc.3` sobre o commit validado pela CI (`112b501` + docs do professor), sem tocar em `v1.0.0-rc.2`. Inclui mensagem/guia para o teste manual Windows (`docs/PROFESSOR_RC3_MESSAGE.md`, `docs/RC_TESTING_WINDOWS.md` actualizados para rc.3).
+
 ## 1.0.0-rc.2 — 10-12-2026 (pré-release)
 
 Remediação completa das seis observações da validação externa, com testes de regressão:
