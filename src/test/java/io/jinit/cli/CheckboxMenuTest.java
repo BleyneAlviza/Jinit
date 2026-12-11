@@ -44,7 +44,7 @@ class CheckboxMenuTest {
                 .toList();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         Console console = new Console(
-                new ByteArrayInputStream("1\\nn\\n13\\n/module-25\\n1\\n".getBytes(StandardCharsets.UTF_8)),
+                new ByteArrayInputStream("1\nn\n13\n/module-25\n1\n".getBytes(StandardCharsets.UTF_8)),
                 new PrintStream(output, true, StandardCharsets.UTF_8));
         CheckboxMenu menu = new CheckboxMenu(console, new Messages(Language.EN));
         Set<String> selected = menu.select("Modules", choices, Set.of());
