@@ -467,7 +467,9 @@ public final class JInit {
 
     private static void selfTest() throws Exception { SelfTestRunner.run(msg); }
 
-    private static boolean isHelp(String value) { return value.equals("--help") || value.equals("-h") || value.equals("help"); }
+    private static boolean isHelp(String value) {
+        return value.equals("--help") || value.equals("-help") || value.equals("-h") || value.equals("help");
+    }
 
     private static void printHelp() {
         System.out.println(msg.get("help.text"));

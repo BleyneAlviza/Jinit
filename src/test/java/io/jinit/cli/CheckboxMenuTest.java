@@ -27,6 +27,34 @@ class CheckboxMenuTest {
     }
 
     @Test
+    void searchFiltersIdsCaseInsensitively() {
+        CheckboxMenu menu = new CheckboxMenu(new Console(
+                new ByteArrayInputStream(new byte[0]), System.out), new Messages(Language.EN));
+        List<Choice> choices = List.of(
+                new Choice("mapstruct", "literal:MapStruct", "menu.multiselect.packageDescription"),
+                new Choice("lombok", "literal:Lombok", "menu.multiselect.packageDescription"));
+        assertEquals(List.of(choices.get(0)), menu.filterChoices(choices, "MAPSTRUCT"));
+    }
+
+    @Test
+    void numberedMenuKeepsSelectionsAcrossPagesAndSearch() throws Exception {
+        List<Choice> choices = java.util.stream.IntStream.rangeClosed(1, 30)
+                .mapToObj(index -> new Choice("module-" + index, "literal:Module " + index,
+                        "menu.multiselect.packageDescription"))
+                .toList();
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        Console console = new Console(
+                new ByteArrayInputStream("1\\nn\\n13\\n/module-25\\n1\\n".getBytes(StandardCharsets.UTF_8)),
+                new PrintStream(output, true, StandardCharsets.UTF_8));
+        CheckboxMenu menu = new CheckboxMenu(console, new Messages(Language.EN));
+        Set<String> selected = menu.select("Modules", choices, Set.of());
+        assertEquals(Set.of("module-1", "module-13", "module-25"), selected);
+        String rendered = output.toString(StandardCharsets.UTF_8);
+        assertTrue(rendered.contains("Exibindo 13-24 de 30"), rendered);
+        assertTrue(rendered.contains("Pesquisa: module-25"), rendered);
+    }
+
+    @Test
     void multiSelectAcceptsMultipleChoicesAndDisplaysCheckboxes() throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         Console console = new Console(new ByteArrayInputStream("1,3\n".getBytes(StandardCharsets.UTF_8)),

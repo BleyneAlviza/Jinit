@@ -10,6 +10,8 @@ Pontos importantes:
 - `security.jwt.access-token-ttl` determina a duração do JWT e o `expiresIn` devolvido pela API.
 - `jinit.security.tokens.refresh-expiration` define a duração do refresh token.
 - CORS deve listar apenas origens confiáveis.
+- O rate limiter global continua configurável por perfil. O endpoint POST /api/auth/login tem também um limite próprio por IP: 10 pedidos em 5 minutos; depois de exceder, responde HTTP 429 durante 15 minutos e envia Retry-After.
+- O limite de login conta todos os pedidos ao endpoint, não apenas credenciais inválidas. No perfil Development o estado é local à JVM; nos perfis Redis é partilhado entre instâncias.
 - Redis é necessário em runtime quando o rate limiter seleccionado usa backend Redis.
 - Bootstrap de ADMIN é desactivado por padrão.
 

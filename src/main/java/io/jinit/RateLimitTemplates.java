@@ -21,7 +21,10 @@ final class RateLimitTemplates {
             import jakarta.servlet.http.HttpServletRequest;
             import jakarta.servlet.http.HttpServletResponse;
             import java.io.IOException;
+            import java.time.Duration;
             import java.util.concurrent.ConcurrentHashMap;
+            import org.slf4j.Logger;
+            import org.slf4j.LoggerFactory;
             import org.springframework.http.MediaType;
             import org.springframework.stereotype.Component;
             import org.springframework.web.filter.OncePerRequestFilter;
@@ -32,6 +35,10 @@ final class RateLimitTemplates {
              */
             @Component
             public class InMemoryRateLimitFilter extends OncePerRequestFilter {
+                private static final Logger log = LoggerFactory.getLogger(InMemoryRateLimitFilter.class);
+                private static final long LOGIN_MAX_REQUESTS = 10;
+                private static final Duration LOGIN_WINDOW = Duration.ofMinutes(5);
+                private static final Duration LOGIN_BAN_DURATION = Duration.ofMinutes(15);
                 private final RateLimitProperties properties;
                 private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
 
@@ -54,34 +61,44 @@ final class RateLimitTemplates {
                 @Override
                 protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                                 FilterChain chain) throws ServletException, IOException {
-                    String ip = request.getRemoteAddr();
+                    boolean loginRequest = isLoginRequest(request);
+                    String ip = request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
+                    String scope = loginRequest ? "LOGIN" : "GLOBAL";
+                    String key = loginRequest ? ip + ":login" : ip;
+                    long maxRequests = loginRequest ? LOGIN_MAX_REQUESTS : properties.maxRequests();
+                    long windowMillis = loginRequest ? LOGIN_WINDOW.toMillis() : properties.window().toMillis();
+                    long banMillis = loginRequest ? LOGIN_BAN_DURATION.toMillis() : properties.banDuration().toMillis();
                     long now = System.currentTimeMillis();
-                    Window state = windows.compute(ip, (key, current) -> {
-                        Window value = current == null || current.resetAt <= now
-                                ? new Window(0, now + properties.window().toMillis())
+                    Window state = windows.compute(key, (ignored, current) -> {
+                        Window value = current == null || (current.resetAt <= now && current.bannedUntil <= now)
+                                ? new Window(0, now + windowMillis)
                                 : current;
                         if (value.bannedUntil > now) return value;
                         value.count++;
-                        if (value.count > properties.maxRequests()) {
-                            value.bannedUntil = now + properties.banDuration().toMillis();
-                        }
+                        if (value.count > maxRequests) value.bannedUntil = now + banMillis;
                         return value;
                     });
                     if (windows.size() > 10_000) {
                         windows.entrySet().removeIf(entry -> entry.getValue().resetAt <= now
                                 && entry.getValue().bannedUntil <= now);
                     }
-                    response.setHeader("X-RateLimit-Limit", Long.toString(properties.maxRequests()));
+                    response.setHeader("X-RateLimit-Limit", Long.toString(maxRequests));
                     if (state.bannedUntil > now) {
+                        log.warn("event=RATE_LIMIT outcome=BLOCKED scope={}", scope);
                         response.setStatus(429);
-                        response.setHeader("Retry-After", Long.toString(Math.max(1, properties.banDuration().toSeconds())));
+                        response.setHeader("Retry-After", Long.toString(Math.max(1, (state.bannedUntil - now + 999) / 1000)));
                         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
                         response.getWriter().write("{\\\"type\\\":\\\"about:blank\\\",\\\"title\\\":\\\"Too Many Requests\\\",\\\"status\\\":429,\\\"detail\\\":\\\"IP temporariamente bloqueado por excesso de pedidos.\\\"}");
                         return;
                     }
                     response.setHeader("X-RateLimit-Remaining",
-                            Long.toString(Math.max(0, properties.maxRequests() - state.count)));
+                            Long.toString(Math.max(0, maxRequests - state.count)));
                     chain.doFilter(request, response);
+                }
+
+                private static boolean isLoginRequest(HttpServletRequest request) {
+                    return "POST".equalsIgnoreCase(request.getMethod())
+                            && "/api/auth/login".equals(request.getRequestURI());
                 }
 
                 private static final class Window {
@@ -115,6 +132,8 @@ final class RateLimitTemplates {
             import java.security.MessageDigest;
             import java.util.HexFormat;
             import java.util.List;
+            import java.time.Duration;
+            import java.util.concurrent.TimeUnit;
             import org.slf4j.Logger;
             import org.slf4j.LoggerFactory;
             import org.springframework.data.redis.core.StringRedisTemplate;
@@ -132,6 +151,9 @@ final class RateLimitTemplates {
             @Component
             public class RedisRateLimitFilter extends OncePerRequestFilter {
                 private static final Logger log = LoggerFactory.getLogger(RedisRateLimitFilter.class);
+                private static final long LOGIN_MAX_REQUESTS = 10;
+                private static final Duration LOGIN_WINDOW = Duration.ofMinutes(5);
+                private static final Duration LOGIN_BAN_DURATION = Duration.ofMinutes(15);
                 private static final DefaultRedisScript<Long> SCRIPT = new DefaultRedisScript<>(
                     "if redis.call('EXISTS', KEYS[2]) == 1 then return -1 end\\n" +
                     "local n = redis.call('INCR', KEYS[1])\\n" +
@@ -174,20 +196,30 @@ final class RateLimitTemplates {
                                                 FilterChain chain) throws ServletException, IOException {
                     // Deliberately use the TCP peer address. Do not trust X-Forwarded-For unless a
                     // trusted reverse-proxy configuration is explicitly installed.
+                    boolean loginRequest = "POST".equalsIgnoreCase(request.getMethod())
+                            && "/api/auth/login".equals(request.getRequestURI());
+                    String scope = loginRequest ? "LOGIN" : "GLOBAL";
                     String ip = request.getRemoteAddr();
-                    String fingerprint = sha256(ip == null ? "unknown" : ip);
+                    String fingerprint = sha256((loginRequest ? "login:" : "global:")
+                            + (ip == null ? "unknown" : ip));
                     String rateKey = "jinit:rate:{" + fingerprint + "}";
                     String banKey = "jinit:block:{" + fingerprint + "}";
+                    long maxRequests = loginRequest ? LOGIN_MAX_REQUESTS : properties.maxRequests();
+                    long windowMillis = loginRequest ? LOGIN_WINDOW.toMillis() : properties.window().toMillis();
+                    long banMillis = loginRequest ? LOGIN_BAN_DURATION.toMillis() : properties.banDuration().toMillis();
                     try {
                         Long remaining = redis.execute(SCRIPT, List.of(rateKey, banKey),
-                                Long.toString(properties.maxRequests()),
-                                Long.toString(properties.window().toMillis()),
-                                Long.toString(properties.banDuration().toMillis()));
+                                Long.toString(maxRequests),
+                                Long.toString(windowMillis),
+                                Long.toString(banMillis));
                         if (remaining == null) throw new IllegalStateException("Redis não devolveu resultado do rate limit.");
-                        response.setHeader("X-RateLimit-Limit", Long.toString(properties.maxRequests()));
+                        response.setHeader("X-RateLimit-Limit", Long.toString(maxRequests));
                         if (remaining < 0) {
+                            log.warn("event=RATE_LIMIT outcome=BLOCKED scope={}", scope);
                             response.setStatus(429);
-                            response.setHeader("Retry-After", Long.toString(Math.max(1, properties.banDuration().toSeconds())));
+                            Long retryAfter = redis.getExpire(banKey, TimeUnit.SECONDS);
+                            if (retryAfter == null || retryAfter < 1) retryAfter = Math.max(1, Duration.ofMillis(banMillis).toSeconds());
+                            response.setHeader("Retry-After", Long.toString(retryAfter));
                             response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
                             response.getWriter().write("{\\\"type\\\":\\\"about:blank\\\",\\\"title\\\":\\\"Too Many Requests\\\",\\\"status\\\":429,\\\"detail\\\":\\\"IP temporariamente bloqueado por excesso de pedidos.\\\"}");
                             return;
