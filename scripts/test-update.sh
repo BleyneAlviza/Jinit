@@ -69,7 +69,7 @@ make_install() { # dir version
   printf 'user-data\n' > "$1/keep.txt"
 }
 
-make_release() { # version mode(good|badsum|missingbin|missingfile|badurl)
+make_release() { # version mode(good|badsum|missingbin|missingfile|badurl|queryurl)
   local version="$1" mode="$2"
   local pkg="$TMP/pkg"
   rm -rf "$pkg" "$SERVER_DIR/files"
@@ -92,6 +92,8 @@ make_release() { # version mode(good|badsum|missingbin|missingfile|badurl)
     archive_url="http://127.0.0.1:$PORT/files/does-not-exist.tar.gz"
   elif [[ "$mode" == "badurl" ]]; then
     archive_url="https://github.com.evil.example/BleyneAlviza/Jinit/releases/download/v$version/$archive_name"
+  elif [[ "$mode" == "queryurl" ]]; then
+    archive_url="https://github.com/BleyneAlviza/Jinit/releases/download/v$version/$archive_name?redirect=https://evil.example"
   fi
   cat > "$SERVER_DIR/spec.json" <<JSON
 {"tag_name": "v$version", "assets": [
@@ -170,6 +172,14 @@ if run_updater "$TMP/i6" "$TMP/log6"; then rc6=0; else rc6=1; fi
 ok=0
 [[ "$rc6" -ne 0 ]] && [[ "$(installed_version "$TMP/i6")" == "1.0.0" ]] && ok=1
 [[ "$ok" -eq 1 ]]; check "lookalike GitHub asset origin is rejected" $((1 - ok))
+
+# --- 7. unexpected query string on an otherwise trusted asset is rejected ---
+make_install "$TMP/i7" "1.0.0"
+make_release "2.0.0" "queryurl"
+if run_updater "$TMP/i7" "$TMP/log7"; then rc7=0; else rc7=1; fi
+ok=0
+[[ "$rc7" -ne 0 ]] && [[ "$(installed_version "$TMP/i7")" == "1.0.0" ]] && ok=1
+[[ "$ok" -eq 1 ]]; check "unexpected GitHub asset query is rejected" $((1 - ok))
 
 if [[ "$failures" -gt 0 ]]; then
   echo "[test-update] $failures scenario(s) failed" >&2
