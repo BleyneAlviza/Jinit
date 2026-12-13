@@ -102,7 +102,8 @@ public final class ProcessRunner {
 
         Process process;
         try {
-            ProcessBuilder builder = new ProcessBuilder(command).directory(directory.toFile());
+            ProcessBuilder builder = new ProcessBuilder(command).directory(directory.toFile())
+                    .redirectInput(ProcessBuilder.Redirect.INHERIT);
             if (environment != null) builder.environment().putAll(environment);
             process = builder.start();
         } catch (IOException ex) {
