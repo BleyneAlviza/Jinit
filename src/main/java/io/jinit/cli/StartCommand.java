@@ -107,24 +107,14 @@ public final class StartCommand {
             if (dockerComposeAvailable()) {
                 boolean accepted = yes || new Menu(Console.system(), msg).yesNo(msg.get("start.dockerPrompt"), true);
                 if (accepted) {
-                    Path composeFile = Files.exists(root.resolve("compose.yaml"))
-                            ? root.resolve("compose.yaml") : root.resolve("compose.yml");
-                    if (Files.exists(composeFile)) {
-                        try {
-                            ProjectScriptGuard.requireInside(root, composeFile);
-                        } catch (IOException ex) {
-                            System.err.println("[jinit] " + msg.get("start.pathOutsideProject", composeFile.getFileName().toString()));
-                            return 3;
-                        }
-                    }
-                    System.out.println("[start] " + msg.get("start.dockerStarting"));
-                    int started;
                     Path compose = Files.exists(root.resolve("compose.yaml"))
                             ? root.resolve("compose.yaml") : root.resolve("compose.yml");
                     if (!Files.isRegularFile(compose, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                         System.err.println("[jinit] " + msg.get("start.noCompose"));
                         return 3;
                     }
+                    System.out.println("[start] " + msg.get("start.dockerStarting"));
+                    int started;
                     try (ProjectScriptGuard.Snapshot snapshot = ProjectScriptGuard.snapshotInside(root, compose)) {
                         List<String> command = new ArrayList<>(List.of(
                                 "docker", "compose", "--project-directory", root.toString(),
@@ -135,7 +125,7 @@ public final class StartCommand {
                         }
                         command.addAll(List.of("up", "-d"));
                         ProcessRunner.Result processResult = ProcessRunner.runInteractive(
-                                root, command, Duration.ofSeconds(120), null, Map.of());
+                                root, command, Duration.ofSeconds(180), null, Map.of());
                         started = exitCode(processResult);
                     }
                     if (started != 0) {
@@ -181,7 +171,7 @@ public final class StartCommand {
             environment.put("JINIT_PROJECT_ROOT", root.toString());
             Pattern ready = Pattern.compile("(?i).*Started\\s+.+\\s+in\\s+[0-9]+(?:\\.[0-9]+)?\\s+seconds?.*");
             ProcessRunner.Result result = ProcessRunner.runInteractive(root, command,
-                    Duration.ofMinutes(3), ready, environment);
+                    Duration.ofMinutes(10), ready, environment);
             exit = exitCode(result);
             if (result.status() == ProcessRunner.Status.TIMEOUT) {
                 System.err.println("[jinit] " + msg.get("start.startupTimeout"));
@@ -226,7 +216,7 @@ public final class StartCommand {
                     ? List.of("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", snapshot.path().toString())
                     : List.of("bash", snapshot.path().toString());
             ProcessRunner.Result result = ProcessRunner.runInteractive(root, command,
-                    Duration.ofSeconds(45), null, Map.of("JINIT_PROJECT_ROOT", root.toString()));
+                    Duration.ofSeconds(90), null, Map.of("JINIT_PROJECT_ROOT", root.toString()));
             return exitCode(result);
         }
     }
