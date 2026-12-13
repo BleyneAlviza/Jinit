@@ -40,6 +40,16 @@ $cases = @(
         Expected = $false
     },
     @{
+        Name = "unexpected query string"
+        Url = "https://github.com/BleyneAlviza/Jinit/releases/download/v1.0.0/archive.zip?redirect=https://evil.example"
+        Expected = $false
+    },
+    @{
+        Name = "unexpected URL fragment"
+        Url = "https://github.com/BleyneAlviza/Jinit/releases/download/v1.0.0/archive.zip#fragment"
+        Expected = $false
+    },
+    @{
         Name = "different repository path"
         Url = "https://github.com/attacker/Other/releases/download/v1.0.0/archive.zip"
         Expected = $false
