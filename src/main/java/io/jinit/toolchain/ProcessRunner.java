@@ -3,22 +3,31 @@ package io.jinit.toolchain;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 
 /**
- * Runs a child process with a timeout that bounds the whole operation,
- * including output collection. Both output streams are drained concurrently
- * into capped buffers so a verbose child cannot deadlock on a full pipe or
- * exhaust memory.
+ * Runs child processes with bounded execution and output collection.
+ * Timeouts and interruption terminate the complete observable process tree,
+ * not only the direct ProcessBuilder child.
  */
 public final class ProcessRunner {
-    public enum Status { SUCCESS, NON_ZERO_EXIT, TIMEOUT, INTERRUPTED, EXECUTION_FAILURE }
+    public enum Status {
+        SUCCESS, NON_ZERO_EXIT, TIMEOUT, INTERRUPTED, EXECUTION_FAILURE, TERMINATION_FAILED
+    }
 
-    public record Result(Status status, int exitCode, String stdout, String stderr, boolean outputTruncated) { }
+    public record Result(Status status, int exitCode, String stdout, String stderr,
+                         boolean outputTruncated, boolean processTreeTerminated) { }
 
     public static final int DEFAULT_MAX_BYTES_PER_STREAM = 1024 * 1024;
 
@@ -29,12 +38,7 @@ public final class ProcessRunner {
     }
 
     public static Result run(List<String> command, Duration timeout, int maxBytesPerStream) {
-        if (command == null || command.isEmpty()) {
-            throw new IllegalArgumentException("command must not be empty");
-        }
-        if (timeout == null || timeout.isZero() || timeout.isNegative()) {
-            throw new IllegalArgumentException("timeout must be positive");
-        }
+        validate(command, timeout);
         if (maxBytesPerStream < 0) {
             throw new IllegalArgumentException("maxBytesPerStream must not be negative");
         }
@@ -43,7 +47,7 @@ public final class ProcessRunner {
         try {
             process = new ProcessBuilder(command).start();
         } catch (IOException ex) {
-            return new Result(Status.EXECUTION_FAILURE, -1, "", ex.getMessage() == null ? "" : ex.getMessage(), false);
+            return failed(ex);
         }
 
         BoundedBuffer stdout = new BoundedBuffer(maxBytesPerStream);
@@ -55,35 +59,112 @@ public final class ProcessRunner {
 
         Status status;
         int exitCode = -1;
+        boolean treeTerminated = true;
         boolean interrupted = false;
         try {
             if (process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
                 exitCode = process.exitValue();
                 status = exitCode == 0 ? Status.SUCCESS : Status.NON_ZERO_EXIT;
             } else {
-                terminate(process);
-                status = Status.TIMEOUT;
+                treeTerminated = terminateTree(process);
+                status = treeTerminated ? Status.TIMEOUT : Status.TERMINATION_FAILED;
             }
         } catch (InterruptedException ex) {
             interrupted = true;
-            terminateForcibly(process);
-            status = Status.INTERRUPTED;
+            treeTerminated = terminateTree(process);
+            status = treeTerminated ? Status.INTERRUPTED : Status.TERMINATION_FAILED;
         } finally {
             closeQuietly(process);
             joinQuietly(stdoutDrainer, 500);
             joinQuietly(stderrDrainer, 500);
-            if (interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        }
-        if (status == Status.SUCCESS || status == Status.NON_ZERO_EXIT) {
-            // Streams reach EOF when the process exits; give drainers a bounded chance to finish.
-            joinQuietly(stdoutDrainer, 2000);
-            joinQuietly(stderrDrainer, 2000);
             if (interrupted) Thread.currentThread().interrupt();
         }
-        return new Result(status, exitCode,
-                stdout.text(), stderr.text(), stdout.truncated() || stderr.truncated());
+
+        if (status == Status.SUCCESS || status == Status.NON_ZERO_EXIT) {
+            joinQuietly(stdoutDrainer, 2000);
+            joinQuietly(stderrDrainer, 2000);
+        }
+        return new Result(status, exitCode, stdout.text(), stderr.text(),
+                stdout.truncated() || stderr.truncated(), treeTerminated);
+    }
+
+    /**
+     * Runs a command in a working directory while forwarding output to the
+     * console. With a readiness pattern, the timeout applies only until the
+     * first matching output line; after readiness, the process remains attached
+     * until it exits or the caller interrupts it. Without a pattern, timeout
+     * bounds the complete command.
+     */
+    public static Result runInteractive(Path directory, List<String> command, Duration timeout,
+                                        Pattern readinessPattern, Map<String, String> environment) {
+        validate(command, timeout);
+        if (directory == null) throw new IllegalArgumentException("directory must not be null");
+
+        Process process;
+        try {
+            ProcessBuilder builder = new ProcessBuilder(command).directory(directory.toFile());
+            if (environment != null) builder.environment().putAll(environment);
+            process = builder.start();
+        } catch (IOException ex) {
+            return failed(ex);
+        }
+
+        AtomicBoolean ready = new AtomicBoolean(readinessPattern == null);
+        Thread stdout = forward(process.getInputStream(), System.out, readinessPattern, ready, "jinit-interactive-stdout");
+        Thread stderr = forward(process.getErrorStream(), System.err, readinessPattern, ready, "jinit-interactive-stderr");
+        stdout.start();
+        stderr.start();
+
+        Status status = Status.SUCCESS;
+        int exitCode = -1;
+        boolean treeTerminated = true;
+        boolean interrupted = false;
+        try {
+            long deadline = System.nanoTime() + timeout.toNanos();
+            while (process.isAlive()) {
+                if (readinessPattern != null && ready.get()) {
+                    exitCode = process.waitFor();
+                    status = exitCode == 0 ? Status.SUCCESS : Status.NON_ZERO_EXIT;
+                    break;
+                }
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    treeTerminated = terminateTree(process);
+                    status = treeTerminated ? Status.TIMEOUT : Status.TERMINATION_FAILED;
+                    break;
+                }
+                process.waitFor(Math.max(1, Math.min(100, TimeUnit.NANOSECONDS.toMillis(remaining))),
+                        TimeUnit.MILLISECONDS);
+            }
+            if (!process.isAlive() && status == Status.SUCCESS) {
+                exitCode = process.exitValue();
+                status = exitCode == 0 ? Status.SUCCESS : Status.NON_ZERO_EXIT;
+            }
+        } catch (InterruptedException ex) {
+            interrupted = true;
+            treeTerminated = terminateTree(process);
+            status = treeTerminated ? Status.INTERRUPTED : Status.TERMINATION_FAILED;
+        } finally {
+            closeQuietly(process);
+            joinQuietly(stdout, 1000);
+            joinQuietly(stderr, 1000);
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+        return new Result(status, exitCode, "", "", false, treeTerminated);
+    }
+
+    private static void validate(List<String> command, Duration timeout) {
+        if (command == null || command.isEmpty()) {
+            throw new IllegalArgumentException("command must not be empty");
+        }
+        if (timeout == null || timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("timeout must be positive");
+        }
+    }
+
+    private static Result failed(IOException ex) {
+        return new Result(Status.EXECUTION_FAILURE, -1, "",
+                ex.getMessage() == null ? "" : ex.getMessage(), false, true);
     }
 
     private static Thread drainer(InputStream input, BoundedBuffer buffer, String name) {
@@ -102,31 +183,100 @@ public final class ProcessRunner {
         return thread;
     }
 
-    private static void terminate(Process process) {
-        process.destroy();
-        try {
-            if (!process.waitFor(1, TimeUnit.SECONDS)) {
-                terminateForcibly(process);
+    private static Thread forward(InputStream input, OutputStream target, Pattern readyPattern,
+                                  AtomicBoolean ready, String name) {
+        Thread thread = new Thread(() -> {
+            byte[] chunk = new byte[8192];
+            StringBuilder line = new StringBuilder();
+            try {
+                int read;
+                while ((read = input.read(chunk)) >= 0) {
+                    if (read == 0) continue;
+                    target.write(chunk, 0, read);
+                    target.flush();
+                    if (readyPattern != null && !ready.get()) {
+                        String decoded = new String(chunk, 0, read, StandardCharsets.UTF_8);
+                        for (int i = 0; i < decoded.length(); i++) {
+                            char c = decoded.charAt(i);
+                            if (c == '\n') {
+                                if (readyPattern.matcher(line).find()) ready.set(true);
+                                line.setLength(0);
+                            } else if (line.length() < 16384 && c != '\r') {
+                                line.append(c);
+                            }
+                        }
+                    }
+                }
+                if (readyPattern != null && !ready.get() && readyPattern.matcher(line).find()) {
+                    ready.set(true);
+                }
+            } catch (IOException ignored) {
+                // Output pipe may close when the command is terminated.
             }
-        } catch (InterruptedException ex) {
-            terminateForcibly(process);
-            Thread.currentThread().interrupt();
+        }, name);
+        thread.setDaemon(true);
+        return thread;
+    }
+
+    /**
+     * Best-effort cross-platform tree termination using ProcessHandle. Children
+     * are signalled before the root so the root cannot immediately orphan them.
+     * We retain handles after re-parenting and confirm their exit before return.
+     */
+    private static boolean terminateTree(Process process) {
+        ProcessHandle root = process.toHandle();
+        Map<Long, ProcessHandle> handles = new LinkedHashMap<>();
+        discoverDescendants(root, handles);
+        destroyChildren(handles, false);
+        root.destroy();
+
+        waitTree(root, handles, 500, false);
+        discoverDescendants(root, handles);
+        destroyChildren(handles, true);
+        if (root.isAlive()) root.destroyForcibly();
+
+        boolean stopped = waitTree(root, handles, 5000, true);
+        discoverDescendants(root, handles);
+        destroyChildren(handles, true);
+        if (root.isAlive()) root.destroyForcibly();
+        return stopped && !root.isAlive() && handles.values().stream().noneMatch(ProcessHandle::isAlive);
+    }
+
+    private static void discoverDescendants(ProcessHandle root, Map<Long, ProcessHandle> handles) {
+        try (var descendants = root.descendants()) {
+            descendants.forEach(handle -> handles.putIfAbsent(handle.pid(), handle));
         }
     }
 
-    private static void terminateForcibly(Process process) {
-        process.destroyForcibly();
+    private static void destroyChildren(Map<Long, ProcessHandle> handles, boolean forcibly) {
+        List<ProcessHandle> children = new ArrayList<>(handles.values());
+        for (int i = children.size() - 1; i >= 0; i--) {
+            ProcessHandle child = children.get(i);
+            if (!child.isAlive()) continue;
+            if (forcibly) child.destroyForcibly();
+            else child.destroy();
+        }
+    }
+
+    private static boolean waitTree(ProcessHandle root, Map<Long, ProcessHandle> handles,
+                                    long millis, boolean forceNewDescendants) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
         boolean interrupted = false;
-        while (true) {
+        while (System.nanoTime() < deadline) {
+            if (root.isAlive()) discoverDescendants(root, handles);
+            if (forceNewDescendants) destroyChildren(handles, true);
+            if (!root.isAlive() && handles.values().stream().noneMatch(ProcessHandle::isAlive)) {
+                if (interrupted) Thread.currentThread().interrupt();
+                return true;
+            }
             try {
-                process.waitFor(5, TimeUnit.SECONDS);
-                break;
+                Thread.sleep(20);
             } catch (InterruptedException ex) {
                 interrupted = true;
-                process.destroyForcibly();
             }
         }
         if (interrupted) Thread.currentThread().interrupt();
+        return !root.isAlive() && handles.values().stream().noneMatch(ProcessHandle::isAlive);
     }
 
     private static void closeQuietly(Process process) {
