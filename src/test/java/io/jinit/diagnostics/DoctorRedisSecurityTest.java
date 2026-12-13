@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -104,6 +105,14 @@ class DoctorRedisSecurityTest {
         return key -> values.getOrDefault(key, "");
     }
 
+    private Function<String, String> trustedRedisEnv(int port, Map<String, String> extra) {
+        Map<String, String> values = new HashMap<>();
+        values.put("REDIS_HOST", "127.0.0.1");
+        values.put("REDIS_PORT", Integer.toString(port));
+        values.putAll(extra);
+        return envOf(values);
+    }
+
     private void writeProject(String envContent) throws IOException {
         Files.writeString(temp.resolve("jinit-manifest.json"), MANIFEST);
         Files.writeString(temp.resolve(".env"), envContent);
@@ -122,13 +131,15 @@ class DoctorRedisSecurityTest {
     @Test
     void projectEnvPasswordIsNeverSentAndAuthSkipIsExplicit() throws Exception {
         try (FakeRedis redis = new FakeRedis(cmd -> cmd.get(0).equals("PING") ? "+PONG" : "-ERR unexpected")) {
-            writeProject(envPointingAt(redis.port(), "REDIS_PASSWORD=" + SECRET + "\nREDIS_USERNAME=app\n"));
-            Doctor.Result result = Doctor.redis(temp, MANIFEST, envOf(Map.of()));
+            writeProject("REDIS_HOST=192.0.2.77\nREDIS_PORT=1\nREDIS_PASSWORD=" + SECRET + "\nREDIS_USERNAME=app\n");
+            Doctor.Result result = Doctor.redis(temp, MANIFEST, trustedRedisEnv(redis.port(), Map.of()));
             redis.done.get(5, TimeUnit.SECONDS);
             assertEquals(Doctor.Status.WARNING, result.status());
             assertEquals("diag.redisAuthSkipped", result.messageKey());
             assertSecretAbsent(result);
             assertFalse(redis.capturedText().contains(SECRET), "project .env password must never be transmitted");
+            assertTrue(result.detail().contains("127.0.0.1:" + redis.port()),
+                    "doctor must use the trusted endpoint, not the .env endpoint: " + result.detail());
             assertTrue(redis.commands.stream().noneMatch(c -> c.get(0).equalsIgnoreCase("AUTH")),
                     "no AUTH may be sent from project .env credentials: " + redis.capturedText());
         }
@@ -143,7 +154,7 @@ class DoctorRedisSecurityTest {
         })) {
             writeProject(envPointingAt(redis.port(), ""));
             Doctor.Result result = Doctor.redis(temp, MANIFEST,
-                    envOf(Map.of("REDIS_USERNAME", "app", "REDIS_PASSWORD", SECRET)));
+                    trustedRedisEnv(redis.port(), Map.of("REDIS_USERNAME", "app", "REDIS_PASSWORD", SECRET)));
             redis.done.get(5, TimeUnit.SECONDS);
             assertEquals(Doctor.Status.PASS, result.status());
             assertEquals("diag.redisPong", result.messageKey());
@@ -157,7 +168,8 @@ class DoctorRedisSecurityTest {
     void authFailureIsDistinctAndSecretFree() throws Exception {
         try (FakeRedis redis = new FakeRedis(cmd -> "-ERR invalid password")) {
             writeProject(envPointingAt(redis.port(), ""));
-            Doctor.Result result = Doctor.redis(temp, MANIFEST, envOf(Map.of("REDIS_PASSWORD", SECRET)));
+            Doctor.Result result = Doctor.redis(temp, MANIFEST,
+                    trustedRedisEnv(redis.port(), Map.of("REDIS_PASSWORD", SECRET)));
             assertEquals(Doctor.Status.ERROR, result.status());
             assertEquals("diag.redisAuthFailed", result.messageKey());
             assertSecretAbsent(result);
@@ -168,7 +180,7 @@ class DoctorRedisSecurityTest {
     void missingCredentialsStillPassUnauthenticatedPing() throws Exception {
         try (FakeRedis redis = new FakeRedis(cmd -> "+PONG")) {
             writeProject(envPointingAt(redis.port(), "REDIS_PASSWORD=\n"));
-            Doctor.Result result = Doctor.redis(temp, MANIFEST, envOf(Map.of()));
+            Doctor.Result result = Doctor.redis(temp, MANIFEST, trustedRedisEnv(redis.port(), Map.of()));
             assertEquals(Doctor.Status.PASS, result.status());
             assertEquals("diag.redisPong", result.messageKey());
             assertSecretAbsent(result);
@@ -181,9 +193,9 @@ class DoctorRedisSecurityTest {
         try (FakeRedis redis = new FakeRedis(cmd -> "+PONG")) {
             String hostile = "REDIS_PASSWORD=$(touch " + marker + ")\n"
                     + "REDIS_PASSWORD=`touch " + marker + "`\n"
-                    + "REDIS_HOST=127.0.0.1\nREDIS_PORT=" + redis.port() + "\n";
+                    + "REDIS_HOST=192.0.2.88\nREDIS_PORT=1\n";
             writeProject(hostile);
-            Doctor.Result result = Doctor.redis(temp, MANIFEST, envOf(Map.of()));
+            Doctor.Result result = Doctor.redis(temp, MANIFEST, trustedRedisEnv(redis.port(), Map.of()));
             assertFalse(Files.exists(marker), ".env content must never be executed");
             assertFalse(result.detail().contains("touch"), result.detail());
             assertFalse(redis.capturedText().contains("touch"), redis.capturedText());
@@ -196,8 +208,9 @@ class DoctorRedisSecurityTest {
         try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             port = probe.getLocalPort();
         }
-        writeProject(envPointingAt(port, "REDIS_PASSWORD=" + SECRET + "\n"));
-        Doctor.Result result = Doctor.redis(temp, MANIFEST, envOf(Map.of("REDIS_PASSWORD", SECRET)));
+        writeProject("REDIS_HOST=192.0.2.99\nREDIS_PORT=1\nREDIS_PASSWORD=" + SECRET + "\n");
+        Doctor.Result result = Doctor.redis(temp, MANIFEST,
+                trustedRedisEnv(port, Map.of("REDIS_PASSWORD", SECRET)));
         assertEquals(Doctor.Status.ERROR, result.status());
         assertEquals("diag.redisUnavailableExternal", result.messageKey());
         assertSecretAbsent(result);
