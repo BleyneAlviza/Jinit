@@ -76,8 +76,8 @@ class DoctorTest {
                 java.net.InetAddress.getLoopbackAddress())) {
             Files.writeString(temp.resolve("jinit-manifest.json"),
                     "{\"redis\":true,\"database\":\"none\"}");
-            Files.writeString(temp.resolve(".env"), "REDIS_HOST=127.0.0.1\nREDIS_PORT="
-                    + redis.getLocalPort() + "\nREDIS_USERNAME=\nREDIS_PASSWORD=\n");
+            Files.writeString(temp.resolve(".env"),
+                    "REDIS_HOST=192.0.2.123\nREDIS_PORT=1\nREDIS_USERNAME=\nREDIS_PASSWORD=\n");
 
             java.util.concurrent.CompletableFuture<Void> responder =
                     java.util.concurrent.CompletableFuture.runAsync(() -> {
@@ -98,7 +98,11 @@ class DoctorTest {
                         }
                     });
 
-            List<Doctor.Result> results = Doctor.checkServiceReadiness(temp);
+            List<Doctor.Result> results = Doctor.checkServiceReadiness(temp, key -> switch (key) {
+                case "REDIS_HOST" -> "127.0.0.1";
+                case "REDIS_PORT" -> Integer.toString(redis.getLocalPort());
+                default -> "";
+            });
             Doctor.Result redisResult = results.stream()
                     .filter(result -> result.code().equals("REDIS"))
                     .findFirst().orElseThrow();
@@ -106,6 +110,29 @@ class DoctorTest {
             assertEquals(Doctor.Status.PASS, redisResult.status());
             assertEquals("diag.redisPong", redisResult.messageKey());
             responder.get(3, java.util.concurrent.TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void databaseReadinessIgnoresHostsFromProjectEnv() throws Exception {
+        try (java.net.ServerSocket database = new java.net.ServerSocket(0, 1,
+                java.net.InetAddress.getLoopbackAddress())) {
+            String manifest = "{\\"redis\\":false,\\"database\\":\\"postgres\\",\\"docker\\":false}";
+            Files.writeString(temp.resolve(".env"),
+                    "DATABASE_URL=jdbc:postgresql://192.0.2.124:5432/untrusted\n"
+                    + "DATABASE_HOST=192.0.2.124\nDATABASE_PORT=1\n");
+            Doctor.Result result = Doctor.database(temp, manifest, key -> switch (key) {
+                case "DATABASE_HOST" -> "127.0.0.1";
+                case "DATABASE_PORT" -> Integer.toString(database.getLocalPort());
+                case "DATABASE_URL" -> "";
+                default -> "";
+            });
+            assertEquals(Doctor.Status.PASS, result.status());
+            assertTrue(result.detail().contains("127.0.0.1:" + database.getLocalPort()), result.detail());
+            assertFalse(result.detail().contains("192.0.2.124"), result.detail());
+            try (java.net.Socket accepted = database.accept()) {
+                assertTrue(accepted.isConnected());
+            }
         }
     }
 
