@@ -44,8 +44,8 @@ class ProcessRunnerTest {
                     private static void spawnChild(String pidFile) throws Exception {
                         String exe = System.getProperty("os.name", "").toLowerCase().contains("win")
                                 ? "java.exe" : "java";
-                        java.nio.file.Path java = java.nio.file.Path.of(System.getProperty("java.home"), "bin", exe);
-                        Process child = new ProcessBuilder(java.toString(), "-cp",
+                        java.nio.file.Path javaExecutable = java.nio.file.Path.of(System.getProperty("java.home"), "bin", exe);
+                        Process child = new ProcessBuilder(javaExecutable.toString(), "-cp",
                                 System.getProperty("java.class.path"), "Child", "hang").start();
                         java.nio.file.Files.writeString(java.nio.file.Path.of(pidFile),
                                 Long.toString(child.pid()));
