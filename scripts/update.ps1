@@ -32,6 +32,8 @@ function Test-JInitDownloadUrl([string]$Url) {
         $parsed.Host -ieq "github.com" -and
         $parsed.Port -eq 443 -and
         [string]::IsNullOrEmpty($parsed.UserInfo) -and
+        [string]::IsNullOrEmpty($parsed.Query) -and
+        [string]::IsNullOrEmpty($parsed.Fragment) -and
         $parsed.AbsolutePath.StartsWith(
             "/BleyneAlviza/Jinit/releases/download/",
             [StringComparison]::OrdinalIgnoreCase)
