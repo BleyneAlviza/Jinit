@@ -38,13 +38,29 @@ if archive not in assets or checksums not in assets:
     raise SystemExit("A release não contém o pacote Linux e SHA256SUMS.txt esperados.")
 urls = (assets[archive], assets[checksums])
 import os
-test_mode = bool(os.environ.get("JINIT_RELEASE_API"))
+from urllib.parse import urlsplit
+api_origin = urlsplit(os.environ.get("JINIT_RELEASE_API", ""))
+test_mode = (api_origin.scheme == "http"
+             and api_origin.hostname in ("127.0.0.1", "localhost")
+             and api_origin.port is not None)
 def url_allowed(url):
     if not isinstance(url, str):
         return False
-    if url.startswith("https://github.com/"):
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        return False
+    if (parsed.scheme == "https" and parsed.hostname == "github.com"
+            and port in (None, 443) and parsed.username is None
+            and parsed.password is None and parsed.path.startswith(
+                "/BleyneAlviza/Jinit/releases/download/")
+            and not parsed.fragment):
         return True
-    return test_mode and (url.startswith("http://127.0.0.1") or url.startswith("http://localhost"))
+    return (test_mode and parsed.scheme == "http"
+            and parsed.hostname == api_origin.hostname and port == api_origin.port
+            and parsed.username is None and parsed.password is None
+            and parsed.path.startswith("/files/") and not parsed.query and not parsed.fragment)
 if any(not url_allowed(url) for url in urls):
     raise SystemExit("A release contém um URL de download inesperado.")
 for value in (version, archive, assets[archive], assets[checksums]):
