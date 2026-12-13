@@ -3,14 +3,17 @@ package io.jinit.cli;
 import io.jinit.diagnostics.Doctor;
 import io.jinit.i18n.Messages;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
+import io.jinit.toolchain.ProcessRunner;
 
 /** Guided startup: pre-flight checks, consent for .env/Docker, then the Maven wrapper. */
 public final class StartCommand {
@@ -84,9 +87,13 @@ public final class StartCommand {
                 System.err.println("[jinit] " + msg.get("start.pathOutsideProject", bootstrap.getFileName().toString()));
                 return 3;
             }
-            int created = windows
-                    ? runProcess(root, List.of("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/bootstrap-env.ps1"))
-                    : runProcess(root, List.of("bash", "scripts/bootstrap-env.sh"));
+            int created;
+            try {
+                created = runBootstrap(root, bootstrap, windows);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return 130;
+            }
             if (created != 0) {
                 System.err.println("[jinit] " + msg.get("start.envFailed", Integer.toString(created)));
                 return 3;
@@ -111,7 +118,26 @@ public final class StartCommand {
                         }
                     }
                     System.out.println("[start] " + msg.get("start.dockerStarting"));
-                    int started = runProjectProcess(root, List.of("docker", "compose", "up", "-d"));
+                    int started;
+                    Path compose = Files.exists(root.resolve("compose.yaml"))
+                            ? root.resolve("compose.yaml") : root.resolve("compose.yml");
+                    if (!Files.isRegularFile(compose, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                        System.err.println("[jinit] " + msg.get("start.noCompose"));
+                        return 3;
+                    }
+                    try (ProjectScriptGuard.Snapshot snapshot = ProjectScriptGuard.snapshotInside(root, compose)) {
+                        List<String> command = new ArrayList<>(List.of(
+                                "docker", "compose", "--project-directory", root.toString(),
+                                "-f", snapshot.path().toString()));
+                        Path envFile = root.resolve(".env");
+                        if (Files.isRegularFile(envFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                            command.addAll(List.of("--env-file", envFile.toString()));
+                        }
+                        command.addAll(List.of("up", "-d"));
+                        ProcessRunner.Result processResult = ProcessRunner.runInteractive(
+                                root, command, Duration.ofSeconds(120), null, Map.of());
+                        started = exitCode(processResult);
+                    }
                     if (started != 0) {
                         System.err.println("[jinit] " + msg.get("start.dockerFailed", Integer.toString(started)));
                         return 3;
@@ -144,9 +170,25 @@ public final class StartCommand {
             return 3;
         }
         System.out.println("[start] " + msg.get("start.running", root.toString()));
-        int exit = windows
-                ? runProjectProcess(root, List.of("cmd.exe", "/c", "mvnw.cmd", "spring-boot:run"))
-                : runProjectProcess(root, List.of("./mvnw", "spring-boot:run"));
+        int exit;
+        try (ProjectScriptGuard.Snapshot snapshot = ProjectScriptGuard.snapshotInside(root, wrapper)) {
+            List<String> command = windows
+                    ? List.of("cmd.exe", "/d", "/s", "/c",
+                            "\"" + snapshot.path().toString() + "\" spring-boot:run")
+                    : List.of("bash", snapshot.path().toString(), "spring-boot:run");
+            Map<String, String> environment = projectEnvironment(root);
+            environment.put("MAVEN_BASEDIR", root.toString());
+            environment.put("JINIT_PROJECT_ROOT", root.toString());
+            Pattern ready = Pattern.compile("(?i).*Started\\s+.+\\s+in\\s+[0-9]+(?:\\.[0-9]+)?\\s+seconds?.*");
+            ProcessRunner.Result result = ProcessRunner.runInteractive(root, command,
+                    Duration.ofMinutes(3), ready, environment);
+            exit = exitCode(result);
+            if (result.status() == ProcessRunner.Status.TIMEOUT) {
+                System.err.println("[jinit] " + msg.get("start.startupTimeout"));
+            } else if (result.status() == ProcessRunner.Status.TERMINATION_FAILED) {
+                System.err.println("[jinit] " + msg.get("start.processTreeTerminationFailed"));
+            }
+        }
         System.out.println("[start] " + msg.get("start.exit", Integer.toString(exit)));
         return exit;
     }
@@ -164,44 +206,61 @@ public final class StartCommand {
     }
 
     private static boolean dockerComposeAvailable() {
-        try {
-            Process process = new ProcessBuilder("docker", "compose", "version")
-                    .redirectErrorStream(true).start();
-            try (InputStream stream = process.getInputStream()) {
-                stream.transferTo(java.io.OutputStream.nullOutputStream());
+        ProcessRunner.Result result = ProcessRunner.run(
+                List.of("docker", "compose", "version"), Duration.ofSeconds(10), 16 * 1024);
+        return result.status() == ProcessRunner.Status.SUCCESS;
+    }
+
+    private static int runBootstrap(Path root, Path script, boolean windows) throws IOException, InterruptedException {
+        try (ProjectScriptGuard.Snapshot snapshot = ProjectScriptGuard.snapshotInside(root, script)) {
+            String source = Files.readString(snapshot.path(), StandardCharsets.UTF_8);
+            if (windows) {
+                source = source.replace("Set-Location (Split-Path -Parent $PSScriptRoot)",
+                        "Set-Location $env:JINIT_PROJECT_ROOT");
+            } else {
+                source = source.replace("cd \"$(dirname \"$0\")/..\"",
+                        "cd \"$JINIT_PROJECT_ROOT\"");
             }
-            return process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS) && process.exitValue() == 0;
-        } catch (Exception ex) {
-            return false;
+            Files.writeString(snapshot.path(), source, StandardCharsets.UTF_8);
+            List<String> command = windows
+                    ? List.of("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", snapshot.path().toString())
+                    : List.of("bash", snapshot.path().toString());
+            ProcessRunner.Result result = ProcessRunner.runInteractive(root, command,
+                    Duration.ofSeconds(45), null, Map.of("JINIT_PROJECT_ROOT", root.toString()));
+            return exitCode(result);
         }
     }
 
-    private static int runProcess(Path directory, List<String> command) throws IOException, InterruptedException {
-        Process process = new ProcessBuilder(command).directory(directory.toFile()).inheritIO().start();
-        return process.waitFor();
-    }
-
-    /** Loads generated .env values into a child process without printing secrets or mutating the parent shell. */
-    private static int runProjectProcess(Path directory, List<String> command) throws IOException, InterruptedException {
-        ProcessBuilder builder = new ProcessBuilder(command).directory(directory.toFile()).inheritIO();
+    /** Loads generated .env values as literal child-process data; it never evaluates shell syntax. */
+    private static Map<String, String> projectEnvironment(Path directory) throws IOException {
+        Map<String, String> values = new HashMap<>();
         Path envFile = directory.resolve(".env");
-        if (Files.isRegularFile(envFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-            Map<String, String> environment = builder.environment();
-            for (String line : Files.readAllLines(envFile, StandardCharsets.UTF_8)) {
-                String entry = line.strip();
-                if (entry.isEmpty() || entry.startsWith("#")) continue;
-                int separator = entry.indexOf('=');
-                if (separator <= 0) continue;
-                String key = entry.substring(0, separator).strip();
-                String value = entry.substring(separator + 1).strip();
-                if (value.length() >= 2 && ((value.startsWith("\"") && value.endsWith("\""))
-                        || (value.startsWith("'") && value.endsWith("'")))) {
-                    value = value.substring(1, value.length() - 1);
-                }
-                if (key.matches("[A-Za-z_][A-Za-z0-9_]*")) environment.putIfAbsent(key, value);
+        if (!Files.isRegularFile(envFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return values;
+        for (String line : Files.readAllLines(envFile, StandardCharsets.UTF_8)) {
+            String entry = line.strip();
+            if (entry.isEmpty() || entry.startsWith("#")) continue;
+            int separator = entry.indexOf('=');
+            if (separator <= 0) continue;
+            String key = entry.substring(0, separator).strip();
+            String value = entry.substring(separator + 1).strip();
+            if (value.length() >= 2 && ((value.startsWith("\"") && value.endsWith("\""))
+                    || (value.startsWith("'") && value.endsWith("'")))) {
+                value = value.substring(1, value.length() - 1);
             }
+            if (key.matches("[A-Za-z_][A-Za-z0-9_]*")) values.putIfAbsent(key, value);
         }
-        return builder.start().waitFor();
+        return values;
+    }
+
+    private static int exitCode(ProcessRunner.Result result) {
+        return switch (result.status()) {
+            case SUCCESS -> 0;
+            case NON_ZERO_EXIT -> result.exitCode();
+            case TIMEOUT -> 124;
+            case INTERRUPTED -> 130;
+            case EXECUTION_FAILURE -> 127;
+            case TERMINATION_FAILED -> 125;
+        };
     }
 
 }
