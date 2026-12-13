@@ -117,7 +117,7 @@ class DoctorTest {
     void databaseReadinessIgnoresHostsFromProjectEnv() throws Exception {
         try (java.net.ServerSocket database = new java.net.ServerSocket(0, 1,
                 java.net.InetAddress.getLoopbackAddress())) {
-            String manifest = "{\\"redis\\":false,\\"database\\":\\"postgres\\",\\"docker\\":false}";
+            String manifest = "{\"redis\":false,\"database\":\"postgres\",\"docker\":false}";
             Files.writeString(temp.resolve(".env"),
                     "DATABASE_URL=jdbc:postgresql://192.0.2.124:5432/untrusted\n"
                     + "DATABASE_HOST=192.0.2.124\nDATABASE_PORT=1\n");
