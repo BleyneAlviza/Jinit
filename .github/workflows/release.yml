@@ -58,6 +58,7 @@ jobs:
         shell: bash
         run: |
           bash -n scripts/install.sh scripts/uninstall.sh scripts/update.sh scripts/install-remote.sh
+          bash scripts/test-update.sh
           bash scripts/build.sh
           bash scripts/package.sh
           export HOME="$RUNNER_TEMP/jinit-home"
@@ -73,12 +74,13 @@ jobs:
         if: matrix.os == 'windows-latest'
         shell: pwsh
         run: |
-          $parseFiles = @("scripts/install.ps1", "scripts/uninstall.ps1", "scripts/package-windows.ps1", "scripts/update.ps1", "scripts/install-remote.ps1")
+          $parseFiles = @("scripts/install.ps1", "scripts/uninstall.ps1", "scripts/package-windows.ps1", "scripts/update.ps1", "scripts/install-remote.ps1", "scripts/test-update.ps1")
           foreach ($file in $parseFiles) {
             $tokens = $null; $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$tokens, [ref]$errors) | Out-Null
             if ($errors.Count -gt 0) { throw "$file has PowerShell syntax errors: $($errors -join '; ')" }
           }
+          ./scripts/test-update.ps1
           ./scripts/build.ps1
           ./scripts/package-windows.ps1
           ./scripts/install.ps1 -NoBuild
