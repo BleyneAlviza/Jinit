@@ -20,6 +20,23 @@ if ([string]::IsNullOrWhiteSpace($InstallRoot) -or -not (Test-Path $InstallRoot)
 $api = "https://api.github.com/repos/BleyneAlviza/Jinit/releases/latest"
 $headers = @{ Accept = "application/vnd.github+json" }
 if ($env:JINIT_GITHUB_TOKEN) { $headers.Authorization = "Bearer $env:JINIT_GITHUB_TOKEN" }
+
+function Test-JInitDownloadUrl([string]$Url) {
+    $parsed = $null
+    if ([string]::IsNullOrWhiteSpace($Url) -or
+        -not [Uri]::TryCreate($Url, [UriKind]::Absolute, [ref]$parsed)) {
+        return $false
+    }
+    return (
+        $parsed.Scheme -ceq "https" -and
+        $parsed.Host -ieq "github.com" -and
+        $parsed.Port -eq 443 -and
+        [string]::IsNullOrEmpty($parsed.UserInfo) -and
+        $parsed.AbsolutePath.StartsWith(
+            "/BleyneAlviza/Jinit/releases/download/",
+            [StringComparison]::OrdinalIgnoreCase)
+    )
+}
 try {
     $release = Invoke-RestMethod -Uri $api -Headers $headers -Method Get
 } catch {
@@ -39,6 +56,12 @@ $archiveName = "jinit-$version-windows-x64.zip"
 $archiveAsset = $release.assets | Where-Object { $_.name -eq $archiveName } | Select-Object -First 1
 $checksumAsset = $release.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" } | Select-Object -First 1
 if (-not $archiveAsset -or -not $checksumAsset) { throw "The release does not contain the Windows archive and SHA256SUMS.txt." }
+$archiveUrl = [string]$archiveAsset.browser_download_url
+$checksumUrl = [string]$checksumAsset.browser_download_url
+if (-not (Test-JInitDownloadUrl $archiveUrl) -or
+    -not (Test-JInitDownloadUrl $checksumUrl)) {
+    throw "The release contains a download URL outside the official JInit GitHub release origin."
+}
 
 $temp = Join-Path ([IO.Path]::GetTempPath()) ("jinit-update-download-" + [guid]::NewGuid().ToString("N"))
 $staging = "$InstallRoot.new"
@@ -47,8 +70,8 @@ New-Item -ItemType Directory -Force -Path $temp | Out-Null
 try {
     $archivePath = Join-Path $temp $archiveName
     $checksumsPath = Join-Path $temp "SHA256SUMS.txt"
-    Invoke-WebRequest -Uri $archiveAsset.browser_download_url -Headers $headers -OutFile $archivePath
-    Invoke-WebRequest -Uri $checksumAsset.browser_download_url -Headers $headers -OutFile $checksumsPath
+    Invoke-WebRequest -Uri $archiveUrl -Headers $headers -OutFile $archivePath
+    Invoke-WebRequest -Uri $checksumUrl -Headers $headers -OutFile $checksumsPath
     $sumLine = Get-Content $checksumsPath | Where-Object { $_ -match "\s\*?$([regex]::Escape($archiveName))$" } | Select-Object -First 1
     if (-not $sumLine) { throw "The archive checksum is missing from SHA256SUMS.txt." }
     $expected = ($sumLine -split "\s+")[0].ToLowerInvariant()
