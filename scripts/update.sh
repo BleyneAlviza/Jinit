@@ -55,7 +55,7 @@ def url_allowed(url):
             and port in (None, 443) and parsed.username is None
             and parsed.password is None and parsed.path.startswith(
                 "/BleyneAlviza/Jinit/releases/download/")
-            and not parsed.fragment):
+            and not parsed.query and not parsed.fragment):
         return True
     return (test_mode and parsed.scheme == "http"
             and parsed.hostname == api_origin.hostname and port == api_origin.port
