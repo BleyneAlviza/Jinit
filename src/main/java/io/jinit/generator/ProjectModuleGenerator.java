@@ -911,8 +911,14 @@ public final class ProjectModuleGenerator {
                 import org.slf4j.LoggerFactory;
                 import org.springframework.http.HttpStatus;
                 import org.springframework.http.ResponseEntity;
+                import java.io.ByteArrayOutputStream;
+                import java.io.IOException;
+                import java.io.InputStream;
+                import java.nio.ByteBuffer;
+                import java.nio.charset.CodingErrorAction;
+                import java.nio.charset.StandardCharsets;
+                import jakarta.servlet.http.HttpServletRequest;
                 import org.springframework.web.bind.annotation.PostMapping;
-                import org.springframework.web.bind.annotation.RequestBody;
                 import org.springframework.web.bind.annotation.RequestHeader;
                 import org.springframework.web.bind.annotation.RequestMapping;
                 import org.springframework.web.bind.annotation.RestController;
@@ -921,6 +927,7 @@ public final class ProjectModuleGenerator {
                 @RestController
                 @RequestMapping("/api/webhooks")
                 public class WebhookController {
+                    public static final int MAX_BODY_BYTES = 1_000_000;
                     private static final Logger log = LoggerFactory.getLogger(WebhookController.class);
                     private final WebhookSignatureVerifier verifier;
                     private final WebhookEventStore eventStore;
@@ -934,8 +941,25 @@ public final class ProjectModuleGenerator {
                             @RequestHeader("X-Webhook-Timestamp") String timestamp,
                             @RequestHeader("X-Webhook-Signature") String signature,
                             @RequestHeader("X-Webhook-Event-Id") String eventId,
-                            @RequestBody String payload) {
+                            HttpServletRequest request) {
                         if (eventId == null || eventId.isBlank() || eventId.length() > 160) {
+                            return ResponseEntity.badRequest().build();
+                        }
+                        if (request.getContentLengthLong() > MAX_BODY_BYTES) {
+                            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).build();
+                        }
+                        final String payload;
+                        try {
+                            byte[] body = readBodyLimited(request);
+                            payload = StandardCharsets.UTF_8.newDecoder()
+                                    .onMalformedInput(CodingErrorAction.REPORT)
+                                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                                    .decode(ByteBuffer.wrap(body)).toString();
+                        } catch (PayloadTooLargeException excessive) {
+                            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).build();
+                        } catch (java.nio.charset.CharacterCodingException invalidUtf8) {
+                            return ResponseEntity.badRequest().build();
+                        } catch (IOException unreadable) {
                             return ResponseEntity.badRequest().build();
                         }
                         if (!verifier.%3$s(timestamp, payload, signature)) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -947,6 +971,27 @@ public final class ProjectModuleGenerator {
                                 yield ResponseEntity.status(HttpStatus.CONFLICT).build();
                             }
                         };
+                    }
+
+                    private static byte[] readBodyLimited(HttpServletRequest request)
+                            throws IOException, PayloadTooLargeException {
+                        try (InputStream input = request.getInputStream();
+                             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                            byte[] buffer = new byte[8192];
+                            int read;
+                            int total = 0;
+                            while ((read = input.read(buffer)) != -1) {
+                                if (read == 0) continue;
+                                total += read;
+                                if (total > MAX_BODY_BYTES) throw new PayloadTooLargeException();
+                                output.write(buffer, 0, read);
+                            }
+                            return output.toByteArray();
+                        }
+                    }
+
+                    private static final class PayloadTooLargeException extends IOException {
+                        private static final long serialVersionUID = 1L;
                     }
                 }
                 """.formatted(basePackage, receive, verify, register));
@@ -976,6 +1021,7 @@ public final class ProjectModuleGenerator {
                 import org.junit.jupiter.api.Test;
                 import org.springframework.dao.DataIntegrityViolationException;
                 import org.springframework.http.HttpStatus;
+                import org.springframework.mock.web.MockHttpServletRequest;
 
                 /** Collision and replay tests with a fake store; no provider is contacted. */
                 class WebhookIdempotencyTest {
@@ -1021,6 +1067,12 @@ public final class ProjectModuleGenerator {
                         return "sha256=" + java.util.HexFormat.of().formatHex(signed);
                     }
 
+                    private MockHttpServletRequest request(String payload) {
+                        MockHttpServletRequest request = new MockHttpServletRequest();
+                        request.setContent(payload.getBytes(StandardCharsets.UTF_8));
+                        return request;
+                    }
+
                     @Test void firstEventIsNewAndExactDuplicateReplays() {
                         String payload = "{\\"type\\":\\"payment.completed\\",\\"amount\\":10}";
                         assertEquals(WebhookRegistration.NEW, eventStore.%2$s(EVENT, payload));
@@ -1055,14 +1107,23 @@ public final class ProjectModuleGenerator {
                         String payload = "{\\"type\\":\\"payment.completed\\",\\"amount\\":10}";
                         String changed = "{\\"type\\":\\"payment.completed\\",\\"amount\\":11}";
                         assertEquals(HttpStatus.ACCEPTED, controller.%3$s(timestamp,
-                                signature(timestamp, payload), EVENT, payload).getStatusCode());
+                                signature(timestamp, payload), EVENT, request(payload)).getStatusCode());
                         assertEquals(HttpStatus.ACCEPTED, controller.%3$s(timestamp,
-                                signature(timestamp, payload), EVENT, payload).getStatusCode());
+                                signature(timestamp, payload), EVENT, request(payload)).getStatusCode());
                         assertEquals(HttpStatus.CONFLICT, controller.%3$s(timestamp,
-                                signature(timestamp, changed), EVENT, changed).getStatusCode());
+                                signature(timestamp, changed), EVENT, request(changed)).getStatusCode());
                         assertEquals(HttpStatus.UNAUTHORIZED, controller.%3$s(timestamp,
-                                "sha256=00", "evt_other", payload).getStatusCode());
+                                "sha256=00", "evt_other", request(payload)).getStatusCode());
                         assertEquals(1, store.size());
+                    }
+
+                    @Test void oversizedBodyIsRejectedBeforeHmacOrPersistence() throws Exception {
+                        String timestamp = Long.toString(Instant.now().getEpochSecond());
+                        MockHttpServletRequest oversized = new MockHttpServletRequest();
+                        oversized.setContent(new byte[WebhookController.MAX_BODY_BYTES + 1]);
+                        assertEquals(HttpStatus.PAYLOAD_TOO_LARGE,
+                                controller.%3$s(timestamp, "sha256=00", EVENT, oversized).getStatusCode());
+                        assertEquals(0, store.size(), "oversized requests must not reach signature verification or storage");
                     }
 
                     @Test void concurrentDuplicateDeliveryRegistersOnce() throws Exception {
