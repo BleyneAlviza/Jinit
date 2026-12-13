@@ -86,7 +86,7 @@ A CI também confirmou:
 - Updater Windows: 8 verificações de URL PASS.
 - Build, self-test, empacotamento e instalação/desinstalação nos quatro jobs: PASS.
 
-Na execução de segurança, Gitleaks e Trivy concluíram com sucesso. O CodeQL concluiu as etapas de compilação e análise com sucesso; a finalização do job deve ser confirmada no run antes de considerar a execução totalmente fechada.
+Na execução de segurança, Gitleaks, Trivy e CodeQL concluíram com sucesso.
 
 ## O que ainda impede uma declaração de produção
 
