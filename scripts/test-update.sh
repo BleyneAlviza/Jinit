@@ -69,7 +69,7 @@ make_install() { # dir version
   printf 'user-data\n' > "$1/keep.txt"
 }
 
-make_release() { # version mode(good|badsum|missingbin|missingfile)
+make_release() { # version mode(good|badsum|missingbin|missingfile|badurl)
   local version="$1" mode="$2"
   local pkg="$TMP/pkg"
   rm -rf "$pkg" "$SERVER_DIR/files"
@@ -87,12 +87,15 @@ make_release() { # version mode(good|badsum|missingbin|missingfile)
   fi
   printf '%s  jinit-%s-linux.tar.gz\n' "$sum" "$version" > "$SERVER_DIR/files/SHA256SUMS.txt"
   local archive_name="jinit-$version-linux.tar.gz"
+  local archive_url="http://127.0.0.1:$PORT/files/$archive_name"
   if [[ "$mode" == "missingfile" ]]; then
-    archive_name="does-not-exist.tar.gz"
+    archive_url="http://127.0.0.1:$PORT/files/does-not-exist.tar.gz"
+  elif [[ "$mode" == "badurl" ]]; then
+    archive_url="https://github.com.evil.example/BleyneAlviza/Jinit/releases/download/v$version/$archive_name"
   fi
   cat > "$SERVER_DIR/spec.json" <<JSON
 {"tag_name": "v$version", "assets": [
-  {"name": "jinit-$version-linux.tar.gz", "browser_download_url": "http://127.0.0.1:$PORT/files/$archive_name"},
+  {"name": "jinit-$version-linux.tar.gz", "browser_download_url": "$archive_url"},
   {"name": "SHA256SUMS.txt", "browser_download_url": "http://127.0.0.1:$PORT/files/SHA256SUMS.txt"}
 ]}
 JSON
@@ -159,6 +162,14 @@ ok=0
 [[ "$rc5" -ne 0 ]] && [[ "$(installed_version "$TMP/i5")" == "1.0.0" ]] \
   && [[ "$(cat "$TMP/i5/keep.txt")" == "user-data" ]] && ok=1
 [[ "$ok" -eq 1 ]]; check "failed download aborts without changes" $((1 - ok))
+
+# --- 6. an asset URL with a lookalike GitHub host is rejected --- 
+make_install "$TMP/i6" "1.0.0"
+make_release "2.0.0" "badurl"
+if run_updater "$TMP/i6" "$TMP/log6"; then rc6=0; else rc6=1; fi
+ok=0
+[[ "$rc6" -ne 0 ]] && [[ "$(installed_version "$TMP/i6")" == "1.0.0" ]] && ok=1
+[[ "$ok" -eq 1 ]]; check "lookalike GitHub asset origin is rejected" $((1 - ok))
 
 if [[ "$failures" -gt 0 ]]; then
   echo "[test-update] $failures scenario(s) failed" >&2
