@@ -168,6 +168,7 @@ public final class StartCommand {
                     : List.of("bash", snapshot.path().toString(), "spring-boot:run");
             Map<String, String> environment = projectEnvironment(root);
             environment.put("MAVEN_BASEDIR", root.toString());
+            environment.put("MAVEN_PROJECTBASEDIR", root.toString());
             environment.put("JINIT_PROJECT_ROOT", root.toString());
             Pattern ready = Pattern.compile("(?i).*Started\\s+.+\\s+in\\s+[0-9]+(?:\\.[0-9]+)?\\s+seconds?.*");
             ProcessRunner.Result result = ProcessRunner.runInteractive(root, command,
