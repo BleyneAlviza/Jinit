@@ -32,6 +32,7 @@ class ProcessRunnerTest {
                             case "ok" -> System.out.println("hello-from-child");
                             case "fail" -> { System.err.println("child-failure"); System.exit(3); }
                             case "hang" -> Thread.sleep(60_000);
+                            case "spawn-child" -> spawnChild(args[1]);
                             case "flood-stdout" -> flood(true, false);
                             case "flood-stderr" -> flood(false, true);
                             case "flood-both" -> flood(true, true);
@@ -40,6 +41,17 @@ class ProcessRunnerTest {
                         System.out.flush();
                         System.err.flush();
                     }
+                    private static void spawnChild(String pidFile) throws Exception {
+                        String exe = System.getProperty("os.name", "").toLowerCase().contains("win")
+                                ? "java.exe" : "java";
+                        java.nio.file.Path java = java.nio.file.Path.of(System.getProperty("java.home"), "bin", exe);
+                        Process child = new ProcessBuilder(java.toString(), "-cp",
+                                System.getProperty("java.class.path"), "Child", "hang").start();
+                        java.nio.file.Files.writeString(java.nio.file.Path.of(pidFile),
+                                Long.toString(child.pid()));
+                        Thread.sleep(60_000);
+                    }
+
                     private static void flood(boolean stdout, boolean stderr) {
                         String line = "x".repeat(1024);
                         for (int i = 0; i < 4096; i++) {
@@ -84,8 +96,23 @@ class ProcessRunnerTest {
         ProcessRunner.Result result = ProcessRunner.run(child("hang"), Duration.ofSeconds(1));
         long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
         assertEquals(ProcessRunner.Status.TIMEOUT, result.status());
+        assertTrue(result.processTreeTerminated());
         assertEquals(-1, result.exitCode());
         assertTrue(elapsedMillis < 15_000, "timeout must bound the whole operation, took " + elapsedMillis + "ms");
+    }
+
+    @Test
+    void timeoutTerminatesDescendantProcesses() throws Exception {
+        Path pidFile = temp.resolve("descendant.pid");
+        List<String> command = new java.util.ArrayList<>(child("spawn-child"));
+        command.add(pidFile.toString());
+
+        ProcessRunner.Result result = ProcessRunner.run(command, Duration.ofSeconds(2));
+        assertEquals(ProcessRunner.Status.TIMEOUT, result.status());
+        assertTrue(result.processTreeTerminated(), "all captured descendants must be confirmed terminated");
+        long pid = Long.parseLong(Files.readString(pidFile).strip());
+        ProcessHandle descendant = ProcessHandle.of(pid).orElseThrow();
+        assertFalse(descendant.isAlive(), "spawned child process must not survive its parent timeout");
     }
 
     @Test
@@ -139,6 +166,7 @@ class ProcessRunnerTest {
         assertFalse(worker.isAlive(), "interrupted run must return promptly");
         assertNotNull(outcome.get());
         assertEquals(ProcessRunner.Status.INTERRUPTED, outcome.get().status());
+        assertTrue(outcome.get().processTreeTerminated());
         assertTrue(interruptPreserved.get(), "interrupt flag must be restored for the caller");
     }
 
