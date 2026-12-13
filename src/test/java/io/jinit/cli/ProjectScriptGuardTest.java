@@ -71,6 +71,27 @@ class ProjectScriptGuardTest {
     }
 
     @Test
+    void snapshotIsIndependentFromLaterProjectFileChanges() throws Exception {
+        Path script = Files.writeString(project.resolve("mvnw"), "#!/bin/sh\necho original\n");
+        try (ProjectScriptGuard.Snapshot snapshot = ProjectScriptGuard.snapshotInside(project, script)) {
+            assertTrue(snapshot.path().startsWith(Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath()));
+            assertEquals("#!/bin/sh\necho original\n", Files.readString(snapshot.path()));
+            Files.writeString(script, "#!/bin/sh\necho replaced\n");
+            assertEquals("#!/bin/sh\necho original\n", Files.readString(snapshot.path()),
+                    "execution snapshot must not follow later source changes");
+            assertTrue(Files.exists(snapshot.path()));
+        }
+    }
+
+    @Test
+    void snapshotRejectsSymlinkToOutsideProject() throws Exception {
+        Path evil = Files.writeString(outside.resolve("mvnw"), "#!/bin/sh\nevil\n");
+        symlink(project.resolve("mvnw"), evil);
+        assertThrows(ProjectScriptGuard.OutsideProjectException.class,
+                () -> ProjectScriptGuard.snapshotInside(project, project.resolve("mvnw")));
+    }
+
+    @Test
     void missingScriptIsRejected() {
         assertThrows(ProjectScriptGuard.OutsideProjectException.class,
                 () -> ProjectScriptGuard.requireInside(project, project.resolve("mvnw")));
