@@ -281,21 +281,20 @@ public final class Doctor {
     }
 
     private static Result redis(Path root, String manifest) {
-        return redis(root, manifest, key -> System.getenv(key));
+        return redis(root, manifest, System::getenv);
     }
 
     /**
-     * Redis readiness check. The project is untrusted input: host/port may be
-     * read from its .env, but credentials are taken only from the process
-     * environment and are never sent merely because a project .env defines
-     * them. Passwords are never placed in argv, logs, results, or messages.
+     * Redis readiness check. Project files are untrusted input: connection
+     * endpoints and credentials come only from the parent process environment.
+     * The project's .env is never allowed to select a network destination.
      */
     static Result redis(Path root, String manifest, java.util.function.Function<String, String> envLookup) {
         boolean required = "true".equals(manifestValue(manifest, "redis"));
         if (!required) return new Result(Status.INFO, "REDIS", "diag.redisNotRequired", "");
+        String host = trustedSetting(envLookup.apply("REDIS_HOST"), "127.0.0.1");
+        int port = toInt(trustedSetting(envLookup.apply("REDIS_PORT"), "6379"), 6379);
         Path env = root.resolve(".env");
-        String host = setting(env, "REDIS_HOST", "127.0.0.1");
-        int port = toInt(setting(env, "REDIS_PORT", "6379"), 6379);
         String username = envLookup.apply("REDIS_USERNAME");
         String password = envLookup.apply("REDIS_PASSWORD");
         username = username == null ? "" : username;
@@ -362,43 +361,38 @@ public final class Doctor {
         throw new IOException("Resposta Redis excedeu o limite.");
     }
 
-    private static String setting(Path envFile, String key, String fallback) {
-        String value = envValue(envFile, key);
-        if (!value.isBlank()) return value;
-        if (envDefines(envFile, key)) return "";
-        value = System.getenv().getOrDefault(key, "");
-        return value.isBlank() ? fallback : value;
+    private static String trustedSetting(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value.strip();
     }
 
-    private static boolean envDefines(Path envFile, String key) {
-        if (!Files.isRegularFile(envFile)) return false;
-        try {
-            for (String line : Files.readAllLines(envFile, StandardCharsets.UTF_8)) {
-                if (line.startsWith(key + "=")) return true;
-            }
-        } catch (IOException ignored) { }
-        return false;
-    }
-
-    /** TCP handshake only: this does not validate PostgreSQL credentials or database permissions. */
+    /** TCP handshake only: this does not validate database credentials or permissions. */
     public static List<Result> checkServiceReadiness(Path project) {
+        return checkServiceReadiness(project, System::getenv);
+    }
+
+    static List<Result> checkServiceReadiness(Path project,
+                                               java.util.function.Function<String, String> envLookup) {
         Path root = project.toAbsolutePath().normalize();
         Path manifestFile = root.resolve("jinit-manifest.json");
         if (!Files.isRegularFile(manifestFile, LinkOption.NOFOLLOW_LINKS)) {
             return List.of(new Result(Status.ERROR, "PROJECT", "diag.noProject", root.toString()));
         }
         String content = read(manifestFile);
-        return List.of(redis(root, content), database(root, content));
+        return List.of(redis(root, content, envLookup), database(root, content, envLookup));
     }
 
     private static Result database(Path root, String manifest) {
+        return database(root, manifest, System::getenv);
+    }
+
+    static Result database(Path root, String manifest,
+                           java.util.function.Function<String, String> envLookup) {
         String database = manifestValue(manifest, "database");
         if (!List.of("postgres", "mysql").contains(database)) {
             return new Result(Status.INFO, "DATABASE", "diag.databaseNotRequired", database);
         }
         int defaultPort = database.equals("mysql") ? 3306 : 5432;
-        String jdbcUrl = setting(root.resolve(".env"), "DATABASE_URL",
-                System.getenv().getOrDefault("DATABASE_URL", ""));
+        String jdbcUrl = trustedSetting(envLookup.apply("DATABASE_URL"), "");
         String urlHost = "";
         int urlPort = defaultPort;
         if (!jdbcUrl.isBlank()) {
@@ -410,10 +404,10 @@ public final class Doctor {
                 if (matcher.group(2) != null) urlPort = toInt(matcher.group(2), defaultPort);
             }
         }
-        String host = setting(root.resolve(".env"), "DATABASE_HOST",
-                System.getenv().getOrDefault("DATABASE_HOST", urlHost.isBlank() ? "127.0.0.1" : urlHost));
-        int port = toInt(setting(root.resolve(".env"), "DATABASE_PORT",
-                System.getenv().getOrDefault("DATABASE_PORT", Integer.toString(urlPort))), urlPort);
+        String host = trustedSetting(envLookup.apply("DATABASE_HOST"),
+                urlHost.isBlank() ? "127.0.0.1" : urlHost);
+        int port = toInt(trustedSetting(envLookup.apply("DATABASE_PORT"),
+                Integer.toString(urlPort)), urlPort);
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, port), 700);
             return new Result(Status.PASS, "DATABASE", "diag.databasePortReachable", host + ":" + port);
