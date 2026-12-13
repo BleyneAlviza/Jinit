@@ -1,5 +1,20 @@
 # Changelog
 
+## Hardening adicional de produção — 2026-12-13
+
+Branch separada: `fix/1.0.0-production-hardening-20261213` (base `feat/1.0.0`). Não constitui release nem altera `main`.
+
+- **Start:** limites para verificação Docker, bootstrap, Compose e readiness do Maven; execução dos scripts a partir de snapshots privados.
+- **TOCTOU:** snapshots isolados para scripts do projecto, com verificação de identidade/metadados e testes de substituição do ficheiro original.
+- **Webhooks:** rejeição de corpos HTTP acima de 1 000 000 bytes (413) antes de HMAC/persistência, incluindo leitura chunked.
+- **Doctor:** hosts/portas de Redis e base de dados vêm apenas do ambiente confiável do processo, não do `.env` do projecto.
+- **Updaters:** validação equivalente de origem/caminho HTTPS dos assets no Linux e Windows; harnesses com URLs maliciosos.
+- **ProcessRunner:** termina descendentes observados, confirma o seu estado e comunica `TERMINATION_FAILED` quando não consegue confirmar a terminação. Continua a existir uma limitação de corrida residual sem grupos de processos POSIX/Windows Job Objects.
+
+Validação no commit de código `243ff78`: [CI #347](https://github.com/BleyneAlviza/Jinit/actions/runs/49155559923) — Linux/Windows × Java 21/25, suite JInit 170 testes por job sem falhas/erros, projecto gerado com todos os módulos 37 testes sem falhas/erros; [Security #180](https://github.com/BleyneAlviza/Jinit/actions/runs/49155559920) — Gitleaks, CodeQL e Trivy aprovados. O relatório completo e limitações constam em `docs/PRODUCTION-HARDENING-2026-12.md`.
+
+A branch é uma candidata de hardening validada por CI, não uma declaração de produção certificada. Permanecem as validações manuais de arranque real, integrações externas e a limitação de isolamento de processos descendentes.
+
 ## Repositório público — 2026-12-11
 
 O repositório passou a público após auditoria de privacidade (sem segredos, `.env` ou outputs tracked; 1 path local removido da documentação histórica). A Release `v1.0.0-rc.3` continua pendente de reexecução do workflow após resolução do billing da conta GitHub — não foi publicada.
