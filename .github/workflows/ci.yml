@@ -118,12 +118,13 @@ jobs:
       - name: Validate PowerShell installer and updater syntax
         shell: pwsh
         run: |
-          $parseFiles = @("scripts/install.ps1", "scripts/uninstall.ps1", "scripts/package-windows.ps1", "scripts/update.ps1", "scripts/install-remote.ps1")
+          $parseFiles = @("scripts/install.ps1", "scripts/uninstall.ps1", "scripts/package-windows.ps1", "scripts/update.ps1", "scripts/install-remote.ps1", "scripts/test-update.ps1")
           foreach ($file in $parseFiles) {
             $tokens = $null; $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$tokens, [ref]$errors) | Out-Null
             if ($errors.Count -gt 0) { throw "$file has PowerShell syntax errors: $($errors -join '; ')" }
           }
+          ./scripts/test-update.ps1
       - name: Build standalone CLI and run offline self-test
         shell: pwsh
         run: ./scripts/build.ps1
