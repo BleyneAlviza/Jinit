@@ -111,8 +111,8 @@ class ProcessRunnerTest {
         assertEquals(ProcessRunner.Status.TIMEOUT, result.status());
         assertTrue(result.processTreeTerminated(), "all captured descendants must be confirmed terminated");
         long pid = Long.parseLong(Files.readString(pidFile).strip());
-        ProcessHandle descendant = ProcessHandle.of(pid).orElseThrow();
-        assertFalse(descendant.isAlive(), "spawned child process must not survive its parent timeout");
+        assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false),
+                "spawned child process must not survive its parent timeout");
     }
 
     @Test
