@@ -1126,6 +1126,17 @@ public final class ProjectModuleGenerator {
                         assertEquals(0, store.size(), "oversized requests must not reach signature verification or storage");
                     }
 
+                    @Test void chunkedOversizedBodyIsRejectedWhileStreaming() throws Exception {
+                        String timestamp = Long.toString(Instant.now().getEpochSecond());
+                        MockHttpServletRequest oversized = new MockHttpServletRequest() {
+                            @Override public long getContentLengthLong() { return -1L; }
+                        };
+                        oversized.setContent(new byte[WebhookController.MAX_BODY_BYTES + 1]);
+                        assertEquals(HttpStatus.PAYLOAD_TOO_LARGE,
+                                controller.%3$s(timestamp, "sha256=00", EVENT, oversized).getStatusCode());
+                        assertEquals(0, store.size(), "streamed oversized requests must not reach signature verification or storage");
+                    }
+
                     @Test void concurrentDuplicateDeliveryRegistersOnce() throws Exception {
                         String payload = "{\\"type\\":\\"payment.completed\\",\\"amount\\":10}";
                         int threads = 8;
