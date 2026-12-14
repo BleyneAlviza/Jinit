@@ -90,8 +90,8 @@ class ProjectModuleGeneratorTest {
         Files.writeString(temp.resolve("pom.xml"),
                 "<project><dependencies></dependencies></project>");
         Files.writeString(temp.resolve(".mvn/wrapper/maven-wrapper.properties"),
-                "distributionUrl=https\\://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.3/apache-maven-3.10.3-bin.zip\\n"
-                + "wrapperUrl=https\\://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.3.4/maven-wrapper-3.3.4.jar\\n");
+                "distributionUrl=https\\://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.3/apache-maven-3.10.3-bin.zip\n"
+                + "wrapperUrl=https\\://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.3.4/maven-wrapper-3.3.4.jar\n");
 
         ProjectModuleGenerator.apply(config("en", Set.of("payments")), temp);
 
