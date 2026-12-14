@@ -14,6 +14,7 @@ public final class ProjectModuleGenerator {
         boolean pt = config.projectLanguage().equalsIgnoreCase("pt");
         boolean jackson3 = config.springBootVersion() != null
                 && config.springBootVersion().startsWith("4.");
+        if (config.selectedModules().contains("payments")) addJsonStarterDependency(root);
         for (String module : config.selectedModules()) {
             write(root.resolve("docs/modules/" + module.toUpperCase(java.util.Locale.ROOT) + ".md"), moduleGuide(module, pt));
             switch (module) {
@@ -761,6 +762,32 @@ public final class ProjectModuleGenerator {
             adaptJackson3(root.resolve("src/test/java").resolve(basePackage.replace('.', '/'))
                     .resolve("AppyPayPaymentGatewayContractTest.java"));
         }
+    }
+
+    /**
+     * Ensure Jackson JSON APIs are available in generated projects for both Boot 3 and 4.
+     * The Spring Initializr dependency catalogue does not expose a stable cross-version id
+     * for this starter, so add its managed Spring Boot starter directly to the generated POM.
+     */
+    private static void addJsonStarterDependency(Path root) throws IOException {
+        Path pom = root.resolve("pom.xml");
+        if (!Files.isRegularFile(pom)) {
+            throw new IOException("Generated Maven project is missing pom.xml; payments module needs JSON support.");
+        }
+        String xml = Files.readString(pom);
+        if (xml.contains("<artifactId>spring-boot-starter-json</artifactId>")) return;
+        int dependenciesEnd = xml.lastIndexOf("</dependencies>");
+        if (dependenciesEnd < 0) {
+            throw new IOException("Generated pom.xml has no dependencies section; cannot add JSON support.");
+        }
+        String dependency = """
+                        <dependency>
+                            <groupId>org.springframework.boot</groupId>
+                            <artifactId>spring-boot-starter-json</artifactId>
+                        </dependency>
+                """;
+        xml = xml.substring(0, dependenciesEnd) + dependency + xml.substring(dependenciesEnd);
+        Files.writeString(pom, xml);
     }
 
     /** Jackson 3 moved data-binding packages and uses an immutable JsonMapper builder. */
