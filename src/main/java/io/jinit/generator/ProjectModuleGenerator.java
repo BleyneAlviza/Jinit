@@ -2168,7 +2168,9 @@ public final class ProjectModuleGenerator {
                     }
 
                     @Test void unknownProviderTransactionCannotReconcileAnUnmappedPayment() {
-                        assertFalse(service.reconcileProviderResult("ABCDEF012345678",
+                        // Distinct from the mapping created by the other test in this
+                        // shared Spring test context; no local claim owns this provider ID.
+                        assertFalse(service.reconcileProviderResult("FEDCBA987654321",
                                 "50625c7f-894b-410b-9ee8-6ef958a534d9", "PAID"));
                     }
                 }
