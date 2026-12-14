@@ -198,6 +198,8 @@ public final class ProjectModuleGenerator {
                             PaymentResult result = gateway.%15$s(request, providerKey);
                             if ("PENDING".equalsIgnoreCase(result.status())) {
                                 idempotency.%16$s(namespace, idempotencyKey, IdempotencyStatus.UNKNOWN);
+                            } else if ("FAILED".equalsIgnoreCase(result.status())) {
+                                idempotency.%16$s(namespace, idempotencyKey, IdempotencyStatus.PERMANENT_FAILURE);
                             } else {
                                 idempotency.%13$s(namespace, idempotencyKey, result.reference(), result.status());
                             }
