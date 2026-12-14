@@ -780,39 +780,25 @@ public final class ProjectModuleGenerator {
         if (!Files.isRegularFile(wrapperProperties)) return;
 
         String contents = Files.readString(wrapperProperties);
-        java.util.Properties properties = new java.util.Properties();
-        try (java.io.StringReader reader = new java.io.StringReader(contents)) {
-            properties.load(reader);
-        }
-        String distributionUrl = properties.getProperty("distributionUrl");
-        if (distributionUrl == null || distributionUrl.isBlank()) return;
-
-        java.net.URI uri;
-        try {
-            uri = java.net.URI.create(distributionUrl);
-        } catch (IllegalArgumentException invalid) {
-            throw new IOException("Generated Maven wrapper has an invalid distribution URL.", invalid);
-        }
-        if (!"https".equalsIgnoreCase(uri.getScheme())
-                || !"repo.maven.apache.org".equalsIgnoreCase(uri.getHost())) return;
-
+        // Maven Wrapper properties sometimes escape the colon in HTTPS URLs.
+        String normalized = contents.replace("https\\://", "https://");
         java.util.regex.Matcher archive = java.util.regex.Pattern.compile(
-                "^/maven2/org/apache/maven/apache-maven/(\\d+(?:\\.\\d+){1,2})/apache-maven-\\1-bin\\.(zip|tar\\.gz)$")
-                .matcher(uri.getPath());
-        if (!archive.matches()) return;
+                "(?m)^distributionUrl=https://repo\\.maven\\.apache\\.org/maven2/org/apache/maven/apache-maven/"
+                + "(\\d+(?:\\.\\d+){1,2})/apache-maven-\\1-bin\\.(zip|tar\\.gz)$")
+                .matcher(normalized);
+        if (!archive.find()) return;
 
         String version = archive.group(1);
         String extension = archive.group(2);
         String filename = "apache-maven-" + version + "-bin." + extension;
         String canonicalUrl = "https://dlcdn.apache.org/maven/maven-3/" + version
                 + "/binaries/" + filename;
-        String replacement = "distributionUrl=" + canonicalUrl;
         java.util.regex.Matcher line = java.util.regex.Pattern
                 .compile("(?m)^distributionUrl=.*$")
-                .matcher(contents);
+                .matcher(normalized);
         if (!line.find()) return;
-        contents = line.replaceFirst(java.util.regex.Matcher.quoteReplacement(replacement));
-        Files.writeString(wrapperProperties, contents);
+        normalized = line.replaceFirst(java.util.regex.Matcher.quoteReplacement("distributionUrl=" + canonicalUrl));
+        Files.writeString(wrapperProperties, normalized);
     }
 
     private static void addJsonStarterDependency(Path root) throws IOException {
