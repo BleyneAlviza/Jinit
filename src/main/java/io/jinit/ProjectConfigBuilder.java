@@ -520,6 +520,9 @@ final class ProjectConfigBuilder {
     List<String> dependenciesFor(ProjectConfig c) {
         List<String> dependencies = new ArrayList<>(List.of("web", "validation", "security", "actuator", "oauth2-resource-server"));
         if (c.usesRedis()) dependencies.add("data-redis");
+        // Spring Boot 4 separates Jackson from the web starter; AppyPay uses JSON
+        // for OAuth tokens, charge requests and authoritative charge reconciliation.
+        if (c.selectedModules().contains("payments")) dependencies.add("jackson");
         switch (c.database()) {
             case "postgres" -> {
                 dependencies.add("data-jpa");
