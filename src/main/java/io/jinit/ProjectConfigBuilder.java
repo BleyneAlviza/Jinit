@@ -520,9 +520,11 @@ final class ProjectConfigBuilder {
     List<String> dependenciesFor(ProjectConfig c) {
         List<String> dependencies = new ArrayList<>(List.of("web", "validation", "security", "actuator", "oauth2-resource-server"));
         if (c.usesRedis()) dependencies.add("data-redis");
-        // Spring Boot 4 separates Jackson from the web starter; AppyPay uses JSON
-        // for OAuth tokens, charge requests and authoritative charge reconciliation.
-        if (c.selectedModules().contains("payments")) dependencies.add("jackson");
+        // Spring Boot 4 exposes Jackson 3 through the JSON starter. Spring Boot 3's
+        // web starter already brings the Jackson 2 JSON stack used by generated adapters.
+        if (c.selectedModules().contains("payments") && c.springBootVersion().startsWith("4.")) {
+            dependencies.add("json");
+        }
         switch (c.database()) {
             case "postgres" -> {
                 dependencies.add("data-jpa");

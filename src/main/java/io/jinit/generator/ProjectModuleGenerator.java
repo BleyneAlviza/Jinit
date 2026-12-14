@@ -12,10 +12,12 @@ public final class ProjectModuleGenerator {
     public static void apply(ProjectConfig config, Path root) throws IOException {
         String p = config.packageName();
         boolean pt = config.projectLanguage().equalsIgnoreCase("pt");
+        boolean jackson3 = config.springBootVersion() != null
+                && config.springBootVersion().startsWith("4.");
         for (String module : config.selectedModules()) {
             write(root.resolve("docs/modules/" + module.toUpperCase(java.util.Locale.ROOT) + ".md"), moduleGuide(module, pt));
             switch (module) {
-                case "payments" -> payments(p, root, pt);
+                case "payments" -> payments(p, root, pt, jackson3);
                 case "webhooks" -> webhooks(p, root, pt);
                 case "idempotency" -> idempotency(p, root, pt);
                 case "account-recovery" -> accountRecovery(p, root, pt);
@@ -35,7 +37,7 @@ public final class ProjectModuleGenerator {
         }
     }
 
-    private static void payments(String p, Path root, boolean pt) throws IOException {
+    private static void payments(String p, Path root, boolean pt, boolean jackson3) throws IOException {
         String basePackage = p + ".modules.payments";
         Path base = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
         String initiate = pt ? "iniciarPagamento" : "initiatePayment";
@@ -262,7 +264,7 @@ public final class ProjectModuleGenerator {
                     }
                 }
                 """.formatted(basePackage, basePackage, initiate));
-        appyPay(basePackage, root, pt);
+        appyPay(basePackage, root, pt, jackson3);
         write(base.resolve("api/PaymentController.java"), """
                 package %1$s.api;
                 import %2$s.application.PaymentService;
@@ -296,7 +298,7 @@ public final class ProjectModuleGenerator {
         paymentsTest(p, root, pt, create, initiate, find, claim, stableKey);
     }
 
-    private static void appyPay(String basePackage, Path root, boolean pt) throws IOException {
+    private static void appyPay(String basePackage, Path root, boolean pt, boolean jackson3) throws IOException {
         Path main = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
         Path infrastructure = main.resolve("infrastructure");
         Path api = main.resolve("api");
@@ -752,6 +754,24 @@ public final class ProjectModuleGenerator {
                     }
                 }
                 """.formatted(basePackage));
+
+        if (jackson3) {
+            adaptJackson3(infrastructure.resolve("AppyPayPaymentGateway.java"));
+            adaptJackson3(api.resolve("AppyPayWebhookController.java"));
+            adaptJackson3(root.resolve("src/test/java").resolve(basePackage.replace('.', '/'))
+                    .resolve("AppyPayPaymentGatewayContractTest.java"));
+        }
+    }
+
+    /** Jackson 3 moved data-binding packages and uses an immutable JsonMapper builder. */
+    private static void adaptJackson3(Path sourceFile) throws IOException {
+        String source = Files.readString(sourceFile);
+        source = source.replace("com.fasterxml.jackson.databind.JsonNode", "tools.jackson.databind.JsonNode")
+                .replace("com.fasterxml.jackson.databind.ObjectMapper",
+                        "tools.jackson.databind.json.JsonMapper")
+                .replace("ObjectMapper", "JsonMapper")
+                .replace("new JsonMapper()", "JsonMapper.builder().build()");
+        Files.writeString(sourceFile, source);
     }
 
     private static void paymentsTest(String p, Path root, boolean pt, String create, String initiate,
