@@ -380,7 +380,7 @@ final class NativeProcessIsolation {
                                 if (!GetExitCodeProcess(process.hProcess, out exitCode)) exitCode = 126;
                                 // A Job Object is signalled only after every assigned
                                 // descendant has exited, not merely the root command.
-                                WaitForSingleObject(job, INFINITE);
+                                // Closing the Job Object handle in finally applies KILL_ON_JOB_CLOSE to remaining descendants.
                                 return unchecked((int)exitCode);
                             } finally {
                                 if (process.hThread != IntPtr.Zero) CloseHandle(process.hThread);

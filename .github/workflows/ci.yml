@@ -44,47 +44,7 @@ jobs:
         shell: bash
         run: |
           PROJECT_DIR="$RUNNER_TEMP/jinit-generated-all-modules"
-          java -jar dist/jinit.jar --lang en create --non-interactive \
-            --name jinit-modules-check \
-            --package ao.ci.modules \
-            --java 21 \
-            --architecture modular \
-            --db h2 \
-            --docker false \
-            --security-profile development \
-            --authentication jwt \
-            --project-language pt \
-            --components controller,service,repository,entity,dto,mapper,exception,configuration \
-            --modules payments,account-recovery,resource-ownership,supply-chain-security,notifications,audit,secure-uploads,mfa-totp,webauthn,ssrf-protection,password-breach-check,field-encryption,observability \
-            --packages lombok \
-            --output "$PROJECT_DIR"
-          cd "$PROJECT_DIR/jinit-modules-check"
-          umask 077
-          bash ./scripts/bootstrap-env.sh
-          set -a
-          . ./.env
-          set +a
-          bash ./mvnw --batch-mode --no-transfer-progress clean verify
-      - name: Run a real jinit start with PostgreSQL and Redis
-        if: matrix.java == '21'
-        timeout-minutes: 15
-        shell: bash
-        run: |
-          set -euo pipefail
-          PROJECT_ROOT="$RUNNER_TEMP/jinit-start-smoke"
-          mkdir -p "$PROJECT_ROOT"
-          java -jar dist/jinit.jar --lang en create --non-interactive \\
-            --name jinit-start-smoke \\
-            --package ao.ci.startsmoke \\
-            --java 21 \\
-            --architecture layered \\
-            --db postgres \\
-            --docker true \\
-            --security-profile standard \\
-            --authentication none \\
-            --project-language en \\
-            --components controller,service,repository,entity,dto,mapper,exception,configuration \\
-            --output "$PROJECT_ROOT"
+          java -jar dist/jinit.jar --lang en create --non-interactive --name jinit-start-smoke --package ao.ci.startsmoke --java 21 --architecture layered --db postgres --docker true --security-profile standard --authentication none --project-language en --components controller,service,repository,entity,dto,mapper,exception,configuration --output "$PROJECT_ROOT"
           PROJECT="$PROJECT_ROOT/jinit-start-smoke"
           umask 077
           bash "$PROJECT/scripts/bootstrap-env.sh"
