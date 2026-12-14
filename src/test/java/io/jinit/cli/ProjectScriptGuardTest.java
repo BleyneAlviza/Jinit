@@ -84,6 +84,35 @@ class ProjectScriptGuardTest {
     }
 
     @Test
+    void mavenWrapperSnapshotIncludesConfigurationBesidePrivateScript() throws Exception {
+        Path wrapper = Files.writeString(project.resolve("mvnw"), "#!/bin/sh\\n");
+        Path wrapperConfig = Files.createDirectories(project.resolve(".mvn/wrapper"));
+        Files.writeString(wrapperConfig.resolve("maven-wrapper.properties"), "distributionUrl=https://example.invalid/maven.zip\\n");
+        Files.writeString(wrapperConfig.resolve("maven-wrapper.jar"), "wrapper-jar-fixture");
+
+        try (ProjectScriptGuard.Snapshot snapshot =
+                     ProjectScriptGuard.snapshotMavenWrapperInside(project, wrapper)) {
+            assertTrue(Files.isRegularFile(snapshot.path()));
+            assertTrue(Files.isRegularFile(snapshot.path().getParent().resolve(".mvn/wrapper/maven-wrapper.properties")));
+            assertEquals("wrapper-jar-fixture",
+                    Files.readString(snapshot.path().getParent().resolve(".mvn/wrapper/maven-wrapper.jar")));
+            Files.writeString(wrapperConfig.resolve("maven-wrapper.properties"), "changed");
+            assertTrue(Files.readString(snapshot.path().getParent()
+                    .resolve(".mvn/wrapper/maven-wrapper.properties")).contains("distributionUrl="));
+        }
+    }
+
+    @Test
+    void mavenWrapperSnapshotRejectsSymlinkedConfiguration() throws Exception {
+        Path wrapper = Files.writeString(project.resolve("mvnw"), "#!/bin/sh\\n");
+        Path external = Files.writeString(outside.resolve("maven-wrapper.properties"), "untrusted");
+        Path wrapperConfig = Files.createDirectories(project.resolve(".mvn/wrapper"));
+        symlink(wrapperConfig.resolve("maven-wrapper.properties"), external);
+        assertThrows(ProjectScriptGuard.OutsideProjectException.class,
+                () -> ProjectScriptGuard.snapshotMavenWrapperInside(project, wrapper));
+    }
+
+    @Test
     void snapshotRejectsSymlinkToOutsideProject() throws Exception {
         Path evil = Files.writeString(outside.resolve("mvnw"), "#!/bin/sh\nevil\n");
         symlink(project.resolve("mvnw"), evil);

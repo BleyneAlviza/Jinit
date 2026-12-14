@@ -161,7 +161,7 @@ public final class StartCommand {
         }
         System.out.println("[start] " + msg.get("start.running", root.toString()));
         int exit;
-        try (ProjectScriptGuard.Snapshot snapshot = ProjectScriptGuard.snapshotInside(root, wrapper)) {
+        try (ProjectScriptGuard.Snapshot snapshot = ProjectScriptGuard.snapshotMavenWrapperInside(root, wrapper)) {
             List<String> command = windows
                     ? List.of("cmd.exe", "/d", "/s", "/c",
                             "\"" + snapshot.path().toString() + "\" spring-boot:run")

@@ -95,6 +95,102 @@ public final class ProjectScriptGuard {
     }
 
     /**
+     * Creates an isolated Maven-wrapper snapshot: the executable script and its
+     * .mvn/wrapper configuration are copied into the same private directory.
+     * Maven Wrapper resolves maven-wrapper.properties relative to the script,
+     * so copying only mvnw breaks a legitimate project start.
+     */
+    public static Snapshot snapshotMavenWrapperInside(Path projectRoot, Path wrapperScript) throws IOException {
+        Snapshot snapshot = snapshotInside(projectRoot, wrapperScript);
+        boolean complete = false;
+        try {
+            Path root = canonicalRoot(projectRoot);
+            Path wrapperDirectory = root.resolve(".mvn/wrapper");
+            if (Files.isSymbolicLink(wrapperDirectory)
+                    || !Files.isDirectory(wrapperDirectory, LinkOption.NOFOLLOW_LINKS)) {
+                throw new OutsideProjectException("Maven wrapper configuration directory is missing or unsafe.");
+            }
+
+            Path realDirectory = wrapperDirectory.toRealPath();
+            if (!realDirectory.startsWith(root)
+                    || !Files.isRegularFile(realDirectory.resolve("maven-wrapper.properties"),
+                            LinkOption.NOFOLLOW_LINKS)
+                    || Files.isSymbolicLink(realDirectory.resolve("maven-wrapper.properties"))) {
+                throw new OutsideProjectException("Maven wrapper properties are missing or outside the project.");
+            }
+
+            Path targetDirectory = snapshot.directory.resolve(".mvn/wrapper");
+            Files.createDirectories(targetDirectory);
+            int copiedFiles = 0;
+            long copiedBytes = 0;
+            try (var paths = Files.walk(realDirectory)) {
+                for (Path source : paths.sorted().toList()) {
+                    if (source.equals(realDirectory)) continue;
+                    if (Files.isSymbolicLink(source)) {
+                        throw new OutsideProjectException("Symlinks are not allowed in Maven wrapper configuration.");
+                    }
+                    Path real = source.toRealPath(LinkOption.NOFOLLOW_LINKS);
+                    if (!real.startsWith(root)) {
+                        throw new OutsideProjectException("Maven wrapper configuration escapes the project.");
+                    }
+                    Path relative = realDirectory.relativize(real);
+                    Path target = targetDirectory.resolve(relative).normalize();
+                    if (!target.startsWith(targetDirectory)) {
+                        throw new OutsideProjectException("Maven wrapper configuration path traversal was rejected.");
+                    }
+                    if (Files.isDirectory(real, LinkOption.NOFOLLOW_LINKS)) {
+                        Files.createDirectories(target);
+                        continue;
+                    }
+                    if (!Files.isRegularFile(real, LinkOption.NOFOLLOW_LINKS)) {
+                        throw new OutsideProjectException("Unsupported file in Maven wrapper configuration.");
+                    }
+                    long size = Files.size(real);
+                    if (size < 0 || size > 4L * 1024 * 1024 || ++copiedFiles > 32
+                            || copiedBytes + size > 8L * 1024 * 1024) {
+                        throw new OutsideProjectException("Maven wrapper configuration exceeds snapshot limits.");
+                    }
+                    copyVerifiedFile(real, target, size);
+                    copiedBytes += size;
+                }
+            }
+            complete = true;
+            return snapshot;
+        } finally {
+            if (!complete) snapshot.close();
+        }
+    }
+
+    private static void copyVerifiedFile(Path source, Path target, long maximumBytes) throws IOException {
+        BasicFileAttributes before = Files.readAttributes(source, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!before.isRegularFile() || before.isSymbolicLink() || before.size() > maximumBytes) {
+            throw new OutsideProjectException("Maven wrapper configuration file changed before snapshot.");
+        }
+        try (SeekableByteChannel input = Files.newByteChannel(source,
+                    Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
+             SeekableByteChannel output = Files.newByteChannel(target,
+                    Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE))) {
+            ByteBuffer buffer = ByteBuffer.allocate(16 * 1024);
+            long copied = 0;
+            while (input.read(buffer) >= 0) {
+                buffer.flip();
+                while (buffer.hasRemaining()) {
+                    int written = output.write(buffer);
+                    copied += written;
+                    if (copied > maximumBytes) {
+                        throw new OutsideProjectException("Maven wrapper configuration file grew during snapshot.");
+                    }
+                }
+                buffer.clear();
+            }
+        }
+        BasicFileAttributes after = Files.readAttributes(source, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!sameSource(before, after) || Files.size(target) != before.size()) {
+            throw new OutsideProjectException("Maven wrapper configuration changed during snapshot.");
+        }
+    }
+
+    /**
      * Copies a validated regular file into a user-private temporary directory.
      * NOFOLLOW_LINKS protects the final component during open; file identity,
      * size and modification time are checked again after the copy. Execution
