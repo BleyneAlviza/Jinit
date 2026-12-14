@@ -45,7 +45,7 @@ public final class ProcessRunner {
 
         Process process;
         try {
-            process = new ProcessBuilder(command).start();
+            process = NativeProcessIsolation.start(command, null, false, Map.of());
         } catch (IOException ex) {
             return failed(ex);
         }
@@ -77,6 +77,7 @@ public final class ProcessRunner {
             closeQuietly(process);
             joinQuietly(stdoutDrainer, 500);
             joinQuietly(stderrDrainer, 500);
+            NativeProcessIsolation.release(process);
             if (interrupted) Thread.currentThread().interrupt();
         }
 
@@ -102,10 +103,7 @@ public final class ProcessRunner {
 
         Process process;
         try {
-            ProcessBuilder builder = new ProcessBuilder(command).directory(directory.toFile())
-                    .redirectInput(ProcessBuilder.Redirect.INHERIT);
-            if (environment != null) builder.environment().putAll(environment);
-            process = builder.start();
+            process = NativeProcessIsolation.start(command, directory, true, environment);
         } catch (IOException ex) {
             return failed(ex);
         }
@@ -149,6 +147,7 @@ public final class ProcessRunner {
             closeQuietly(process);
             joinQuietly(stdout, 1000);
             joinQuietly(stderr, 1000);
+            NativeProcessIsolation.release(process);
             if (interrupted) Thread.currentThread().interrupt();
         }
         return new Result(status, exitCode, "", "", false, treeTerminated);
@@ -225,6 +224,9 @@ public final class ProcessRunner {
      * We retain handles after re-parenting and confirm their exit before return.
      */
     private static boolean terminateTree(Process process) {
+        if (NativeProcessIsolation.isIsolated(process)) {
+            return NativeProcessIsolation.terminate(process);
+        }
         ProcessHandle root = process.toHandle();
         Map<Long, ProcessHandle> handles = new LinkedHashMap<>();
         discoverDescendants(root, handles);
