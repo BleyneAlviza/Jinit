@@ -14,6 +14,7 @@ public final class ProjectModuleGenerator {
         boolean pt = config.projectLanguage().equalsIgnoreCase("pt");
         boolean jackson3 = config.springBootVersion() != null
                 && config.springBootVersion().startsWith("4.");
+        normalizeMavenWrapperDistribution(root);
         if (config.selectedModules().contains("payments")) addJsonStarterDependency(root);
         for (String module : config.selectedModules()) {
             write(root.resolve("docs/modules/" + module.toUpperCase(java.util.Locale.ROOT) + ".md"), moduleGuide(module, pt));
@@ -769,6 +770,51 @@ public final class ProjectModuleGenerator {
      * The Spring Initializr dependency catalogue does not expose a stable cross-version id
      * for this starter, so add its managed Spring Boot starter directly to the generated POM.
      */
+    /**
+     * Spring Initializr currently points some recent Maven wrapper versions at Maven
+     * Central before the Apache binary archive is mirrored there. Prefer the canonical
+     * Apache distribution CDN for official Maven archives, preserving the selected version.
+     */
+    private static void normalizeMavenWrapperDistribution(Path root) throws IOException {
+        Path wrapperProperties = root.resolve(".mvn/wrapper/maven-wrapper.properties");
+        if (!Files.isRegularFile(wrapperProperties)) return;
+
+        String contents = Files.readString(wrapperProperties);
+        java.util.Properties properties = new java.util.Properties();
+        try (java.io.StringReader reader = new java.io.StringReader(contents)) {
+            properties.load(reader);
+        }
+        String distributionUrl = properties.getProperty("distributionUrl");
+        if (distributionUrl == null || distributionUrl.isBlank()) return;
+
+        java.net.URI uri;
+        try {
+            uri = java.net.URI.create(distributionUrl);
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Generated Maven wrapper has an invalid distribution URL.", invalid);
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme())
+                || !"repo.maven.apache.org".equalsIgnoreCase(uri.getHost())) return;
+
+        java.util.regex.Matcher archive = java.util.regex.Pattern.compile(
+                "^/maven2/org/apache/maven/apache-maven/(\\d+(?:\\.\\d+){1,2})/apache-maven-\\1-bin\\.(zip|tar\\.gz)$")
+                .matcher(uri.getPath());
+        if (!archive.matches()) return;
+
+        String version = archive.group(1);
+        String extension = archive.group(2);
+        String filename = "apache-maven-" + version + "-bin." + extension;
+        String canonicalUrl = "https://dlcdn.apache.org/maven/maven-3/" + version
+                + "/binaries/" + filename;
+        String replacement = "distributionUrl=" + canonicalUrl;
+        java.util.regex.Matcher line = java.util.regex.Pattern
+                .compile("(?m)^distributionUrl=.*$")
+                .matcher(contents);
+        if (!line.find()) return;
+        contents = line.replaceFirst(java.util.regex.Matcher.quoteReplacement(replacement));
+        Files.writeString(wrapperProperties, contents);
+    }
+
     private static void addJsonStarterDependency(Path root) throws IOException {
         Path pom = root.resolve("pom.xml");
         // Unit-level generator tests may render sources into a source-only temporary

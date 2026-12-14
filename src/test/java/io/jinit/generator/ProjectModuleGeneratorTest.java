@@ -85,6 +85,24 @@ class ProjectModuleGeneratorTest {
     }
 
     @Test
+    void paymentsPinTheOfficialMavenDistributionAndManagedJsonStarter() throws Exception {
+        Files.createDirectories(temp.resolve(".mvn/wrapper"));
+        Files.writeString(temp.resolve("pom.xml"),
+                "<project><dependencies></dependencies></project>");
+        Files.writeString(temp.resolve(".mvn/wrapper/maven-wrapper.properties"),
+                "distributionUrl=https\\://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.3/apache-maven-3.10.3-bin.zip\\n"
+                + "wrapperUrl=https\\://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.3.4/maven-wrapper-3.3.4.jar\\n");
+
+        ProjectModuleGenerator.apply(config("en", Set.of("payments")), temp);
+
+        String pom = Files.readString(temp.resolve("pom.xml"));
+        String wrapper = Files.readString(temp.resolve(".mvn/wrapper/maven-wrapper.properties"));
+        assertTrue(pom.contains("<artifactId>spring-boot-starter-json</artifactId>"));
+        assertTrue(wrapper.contains("distributionUrl=https://dlcdn.apache.org/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.zip"));
+        assertTrue(wrapper.contains("wrapperUrl=https\\://repo.maven.apache.org"));
+    }
+
+    @Test
     void accountRecoveryUsesHashedShortLivedOneTimeTokensAndOwnershipContract() throws Exception {
         ProjectModuleGenerator.apply(config("pt", Set.of("account-recovery", "resource-ownership")), temp);
         Path base = temp.resolve("src/main/java/ao/demo/api/modules");
