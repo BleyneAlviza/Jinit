@@ -58,7 +58,13 @@ public final class ProjectModuleGenerator {
                 public record PaymentRequest(
                     @NotBlank @Size(max = 100) String orderReference,
                     @NotNull @Positive BigDecimal amount,
-                    @NotBlank @Pattern(regexp = "^[A-Z]{3}$") String currency) { }
+                    @NotBlank @Pattern(regexp = "^[A-Z]{3}$") String currency,
+                    @Size(max = 15) @Pattern(regexp = "^$|^[0-9]{9,15}$") String phoneNumber) {
+                    /** Compatibility constructor for gateways that do not need a phone number. */
+                    public PaymentRequest(String orderReference, BigDecimal amount, String currency) {
+                        this(orderReference, amount, currency, "");
+                    }
+                }
                 """.formatted(basePackage));
         write(base.resolve("domain/PaymentResult.java"), """
                 package %1$s.domain;
@@ -93,18 +99,29 @@ public final class ProjectModuleGenerator {
                 import %2$s.domain.PaymentGatewayException;
                 import %2$s.domain.PaymentRequest;
                 import %2$s.domain.PaymentResult;
+                import java.math.BigDecimal;
                 import java.util.Optional;
                 /**
                  * %5$s
                  * The adapter must forward {@code providerIdempotencyKey} to the provider
                  * unchanged on every retry so the provider can deduplicate attempts.
-                 * Prefer a provider-side lookup ({@code %4$s}) for reconciliation after
-                 * an UNKNOWN outcome instead of initiating a second charge.
+                 * Do not initiate another charge when the provider result is uncertain.
                  */
                 public interface PaymentGateway {
+                    record ProviderCharge(String id, String merchantTransactionId,
+                                          BigDecimal amount, String currency, String status) { }
+
                     PaymentResult %3$s(PaymentRequest request, String providerIdempotencyKey);
 
+                    /** Stable provider transaction reference persisted before the outbound charge. */
+                    default String providerTransactionId(String providerIdempotencyKey) { return null; }
+
                     default Optional<PaymentResult> %4$s(String providerIdempotencyKey) {
+                        return Optional.empty();
+                    }
+
+                    /** Fetch authoritative transaction information for webhook reconciliation. */
+                    default Optional<ProviderCharge> findByProviderReference(String providerReference) {
                         return Optional.empty();
                     }
                 }
@@ -171,9 +188,18 @@ public final class ProjectModuleGenerator {
                             default -> throw new IllegalStateException("Unhandled idempotency claim outcome: " + claim.outcome());
                         }
                         String providerKey = idempotency.%7$s(namespace, idempotencyKey);
+                        String providerTransactionId = gateway.providerTransactionId(providerKey);
+                        if (providerTransactionId != null && !providerTransactionId.isBlank()
+                                && !idempotency.bindProviderTransactionId(namespace, idempotencyKey, providerTransactionId)) {
+                            throw new IllegalStateException("Could not bind provider transaction ID to idempotency claim");
+                        }
                         try {
                             PaymentResult result = gateway.%15$s(request, providerKey);
-                            idempotency.%13$s(namespace, idempotencyKey, result.reference(), result.status());
+                            if ("PENDING".equalsIgnoreCase(result.status())) {
+                                idempotency.%16$s(namespace, idempotencyKey, IdempotencyStatus.UNKNOWN);
+                            } else {
+                                idempotency.%13$s(namespace, idempotencyKey, result.reference(), result.status());
+                            }
                             return result;
                         } catch (PaymentGatewayException ex) {
                             if (ex.getKind() == PaymentGatewayException.Kind.RETRYABLE) {
@@ -194,7 +220,8 @@ public final class ProjectModuleGenerator {
                     private static String %8$s(PaymentRequest request) {
                         String material = request.orderReference() + "|"
                                 + request.amount().stripTrailingZeros().toPlainString() + "|"
-                                + request.currency();
+                                + request.currency() + "|"
+                                + (request.phoneNumber() == null ? "" : request.phoneNumber());
                         return sha256Hex(material);
                     }
                     private static String sha256Hex(String value) {
@@ -232,6 +259,7 @@ public final class ProjectModuleGenerator {
                     }
                 }
                 """.formatted(basePackage, basePackage, initiate));
+        appyPay(basePackage, root, pt);
         write(base.resolve("api/PaymentController.java"), """
                 package %1$s.api;
                 import %2$s.application.PaymentService;
