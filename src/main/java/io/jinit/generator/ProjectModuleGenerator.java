@@ -929,6 +929,17 @@ public final class ProjectModuleGenerator {
                                 (proxy, method, args) -> {
                                     synchronized (store) {
                                         return switch (method.getName()) {
+                                            case "insertReservation" -> {
+                                                String keyHash = (String) args[0];
+                                                if (store.containsKey(keyHash)) {
+                                                    throw new DataIntegrityViolationException("duplicate key");
+                                                }
+                                                IdempotencyRecord record = new IdempotencyRecord(
+                                                        keyHash, (String) args[1], (String) args[2],
+                                                        (Instant) args[3], (Instant) args[4]);
+                                                store.put(keyHash, record);
+                                                yield 1;
+                                            }
                                             case "saveAndFlush" -> {
                                                 IdempotencyRecord record = (IdempotencyRecord) args[0];
                                                 if (store.containsKey(record.getKeyHash())) {
@@ -1856,9 +1867,24 @@ public final class ProjectModuleGenerator {
                 import org.springframework.data.jpa.repository.Lock;
                 import org.springframework.data.jpa.repository.Modifying;
                 import org.springframework.data.jpa.repository.Query;
+                import org.springframework.transaction.annotation.Propagation;
+                import org.springframework.transaction.annotation.Transactional;
                 /** Spring Data repository contracts remain in English. Conditional updates
                  *  make every lifecycle transition atomic at the database. */
                 public interface IdempotencyRecordRepository extends JpaRepository<IdempotencyRecord, String> {
+                    /**
+                     * Uses INSERT rather than JpaRepository.save(): the entity has an assigned ID,
+                     * so save() may choose merge and overwrite an existing reservation.
+                     */
+                    @Modifying
+                    @Transactional(propagation = Propagation.REQUIRES_NEW)
+                    @Query(value = "INSERT INTO jinit_idempotency_keys "
+                            + "(idempotency_key_hash, namespace, request_fingerprint, status, created_at, updated_at, expires_at) "
+                            + "VALUES (:keyHash, :namespace, :requestFingerprint, 'IN_PROGRESS', :createdAt, :createdAt, :expiresAt)",
+                            nativeQuery = true)
+                    int insertReservation(String keyHash, String namespace, String requestFingerprint,
+                                          Instant createdAt, Instant expiresAt);
+
                     @Lock(LockModeType.PESSIMISTIC_WRITE)
                     @Query("SELECT r FROM IdempotencyRecord r WHERE r.keyHash = :keyHash")
                     Optional<IdempotencyRecord> findLockedByKeyHash(String keyHash);
@@ -1955,7 +1981,7 @@ public final class ProjectModuleGenerator {
                         Instant now = Instant.now();
                         Instant expires = now.plus(LEASE);
                         try {
-                            repository.saveAndFlush(new IdempotencyRecord(keyHash, namespace, requestFingerprint, now, expires));
+                            repository.insertReservation(keyHash, namespace, requestFingerprint, now, expires);
                             return new Claim(Outcome.CLAIMED, null, null, now);
                         } catch (DataIntegrityViolationException duplicate) {
                             // Fall through and decide from the stored record.
