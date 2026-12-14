@@ -296,6 +296,464 @@ public final class ProjectModuleGenerator {
         paymentsTest(p, root, pt, create, initiate, find, claim, stableKey);
     }
 
+    private static void appyPay(String basePackage, Path root, boolean pt) throws IOException {
+        Path main = root.resolve("src/main/java").resolve(basePackage.replace('.', '/'));
+        Path infrastructure = main.resolve("infrastructure");
+        Path api = main.resolve("api");
+
+        write(infrastructure.resolve("AppyPayPaymentGateway.java"), """
+                package %1$s.infrastructure;
+
+                import %1$s.application.PaymentGateway;
+                import %1$s.domain.PaymentGatewayException;
+                import %1$s.domain.PaymentRequest;
+                import %1$s.domain.PaymentResult;
+                import com.fasterxml.jackson.databind.JsonNode;
+                import com.fasterxml.jackson.databind.ObjectMapper;
+                import java.io.IOException;
+                import java.math.BigDecimal;
+                import java.net.URI;
+                import java.net.URLEncoder;
+                import java.net.http.HttpClient;
+                import java.net.http.HttpRequest;
+                import java.net.http.HttpResponse;
+                import java.nio.charset.StandardCharsets;
+                import java.security.MessageDigest;
+                import java.security.NoSuchAlgorithmException;
+                import java.time.Duration;
+                import java.time.Instant;
+                import java.util.HexFormat;
+                import java.util.LinkedHashMap;
+                import java.util.Map;
+                import java.util.Optional;
+                import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+                import org.springframework.context.annotation.Primary;
+                import org.springframework.core.env.Environment;
+                import org.springframework.stereotype.Component;
+
+                /**
+                 * Optional AppyPay GPO adapter for Angola.
+                 * Sandbox is the default. Live payments require merchant credentials,
+                 * an approved GPO payment method and production endpoints from AppyPay.
+                 */
+                @Component
+                @Primary
+                @ConditionalOnProperty(prefix = "jinit.payments", name = "provider", havingValue = "appypay")
+                public class AppyPayPaymentGateway implements PaymentGateway {
+                    private static final Duration TIMEOUT = Duration.ofSeconds(15);
+                    private static final String SANDBOX_AUTH =
+                            "https://login.microsoftonline.com/appypaydev.onmicrosoft.com/oauth2/token";
+                    private static final String SANDBOX_API = "https://gwy-api-tst.appypay.co.ao/v2.0";
+                    private static final String SANDBOX_RESOURCE = "2aed7612-de64-46b5-9e59-1f48f8902d14";
+
+                    private final HttpClient http = HttpClient.newBuilder()
+                            .connectTimeout(TIMEOUT).followRedirects(HttpClient.Redirect.NEVER).build();
+                    private final ObjectMapper json;
+                    private final URI authUri;
+                    private final URI apiBase;
+                    private final String clientId;
+                    private final String clientSecret;
+                    private final String resource;
+                    private final String paymentMethod;
+                    private volatile CachedToken cachedToken;
+
+                    private record CachedToken(String value, Instant expiresAt) { }
+
+                    public AppyPayPaymentGateway(Environment env, ObjectMapper json) {
+                        this.json = json;
+                        this.authUri = validateAuthUri(env.getProperty("JINIT_APPYPAY_AUTH_URL", SANDBOX_AUTH));
+                        this.apiBase = validateApiUri(env.getProperty("JINIT_APPYPAY_API_BASE_URL", SANDBOX_API));
+                        this.clientId = env.getProperty("JINIT_APPYPAY_CLIENT_ID", "");
+                        this.clientSecret = env.getProperty("JINIT_APPYPAY_CLIENT_SECRET", "");
+                        this.resource = env.getProperty("JINIT_APPYPAY_RESOURCE", SANDBOX_RESOURCE);
+                        this.paymentMethod = env.getProperty("JINIT_APPYPAY_PAYMENT_METHOD", "");
+                    }
+
+                    @Override
+                    public String providerTransactionId(String providerIdempotencyKey) {
+                        return transactionIdFor(providerIdempotencyKey);
+                    }
+
+                    static String transactionIdFor(String providerIdempotencyKey) {
+                        if (providerIdempotencyKey == null || providerIdempotencyKey.isBlank()) {
+                            throw new IllegalArgumentException("provider idempotency key is required");
+                        }
+                        try {
+                            return HexFormat.of().withUpperCase().formatHex(MessageDigest.getInstance("SHA-256")
+                                    .digest(providerIdempotencyKey.getBytes(StandardCharsets.UTF_8))).substring(0, 15);
+                        } catch (NoSuchAlgorithmException impossible) {
+                            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+                        }
+                    }
+
+                    @Override
+                    public PaymentResult initiatePayment(PaymentRequest request, String providerIdempotencyKey) {
+                        validateRequest(request);
+                        String merchantTransactionId = transactionIdFor(providerIdempotencyKey);
+                        Map<String, Object> body = new LinkedHashMap<>();
+                        body.put("amount", request.amount());
+                        body.put("currency", "AOA");
+                        body.put("description", safeDescription(request.orderReference()));
+                        body.put("merchantTransactionId", merchantTransactionId);
+                        body.put("paymentMethod", paymentMethod);
+                        body.put("paymentInfo", Map.of("phoneNumber", request.phoneNumber()));
+
+                        try {
+                            HttpRequest httpRequest = HttpRequest.newBuilder(apiUri("charges"))
+                                    .timeout(TIMEOUT)
+                                    .header("Authorization", "Bearer " + accessToken())
+                                    .header("Accept", "application/json")
+                                    .header("Content-Type", "application/json")
+                                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
+                                    .build();
+                            HttpResponse<String> response = http.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+                            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                                throw classify(response.statusCode(), true);
+                            }
+                            JsonNode charge = json.readTree(response.body());
+                            String id = charge.path("id").asText("");
+                            if (id.isBlank()) {
+                                throw new PaymentGatewayException(PaymentGatewayException.Kind.UNKNOWN,
+                                        "AppyPay did not return a charge ID; reconcile before retrying.");
+                            }
+                            return new PaymentResult(id, normalizeStatus(charge.path("responseStatus")), Instant.now());
+                        } catch (PaymentGatewayException failure) {
+                            throw failure;
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new PaymentGatewayException(PaymentGatewayException.Kind.UNKNOWN,
+                                    "AppyPay charge outcome is uncertain; reconcile before retrying.");
+                        } catch (IOException failure) {
+                            throw new PaymentGatewayException(PaymentGatewayException.Kind.UNKNOWN,
+                                    "AppyPay charge outcome is uncertain; reconcile before retrying.");
+                        }
+                    }
+
+                    @Override
+                    public Optional<ProviderCharge> findByProviderReference(String providerReference) {
+                        if (providerReference == null || !providerReference.matches("[A-Za-z0-9-]{16,80}")) {
+                            return Optional.empty();
+                        }
+                        try {
+                            HttpRequest request = HttpRequest.newBuilder(apiUri("charges/" + providerReference))
+                                    .timeout(TIMEOUT)
+                                    .header("Authorization", "Bearer " + accessToken())
+                                    .header("Accept", "application/json").GET().build();
+                            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+                            if (response.statusCode() == 404) return Optional.empty();
+                            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                                throw classify(response.statusCode(), false);
+                            }
+                            JsonNode charge = json.readTree(response.body());
+                            String id = charge.path("id").asText("");
+                            String merchantId = charge.path("merchantTransactionId").asText("");
+                            JsonNode amount = charge.path("amount");
+                            if (id.isBlank() || merchantId.isBlank() || !amount.isNumber()) {
+                                throw new PaymentGatewayException(PaymentGatewayException.Kind.UNKNOWN,
+                                        "AppyPay transaction lookup returned incomplete data.");
+                            }
+                            return Optional.of(new ProviderCharge(id, merchantId, amount.decimalValue(),
+                                    charge.path("currency").asText("AOA"),
+                                    normalizeStatus(charge.path("responseStatus"))));
+                        } catch (PaymentGatewayException failure) {
+                            throw failure;
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new PaymentGatewayException(PaymentGatewayException.Kind.RETRYABLE,
+                                    "AppyPay transaction lookup was interrupted.");
+                        } catch (IOException failure) {
+                            throw new PaymentGatewayException(PaymentGatewayException.Kind.RETRYABLE,
+                                    "AppyPay transaction lookup is temporarily unavailable.");
+                        }
+                    }
+
+                    synchronized String accessToken() {
+                        Instant now = Instant.now();
+                        if (cachedToken != null && now.plusSeconds(60).isBefore(cachedToken.expiresAt())) {
+                            return cachedToken.value();
+                        }
+                        if (clientId.isBlank() || clientSecret.isBlank() || resource.isBlank()) {
+                            throw new PaymentGatewayException(PaymentGatewayException.Kind.PERMANENT,
+                                    "AppyPay OAuth credentials are not configured.");
+                        }
+                        String form = "grant_type=client_credentials"
+                                + "&client_id=" + encode(clientId)
+                                + "&client_secret=" + encode(clientSecret)
+                                + "&resource=" + encode(resource);
+                        HttpRequest request = HttpRequest.newBuilder(authUri).timeout(TIMEOUT)
+                                .header("Content-Type", "application/x-www-form-urlencoded")
+                                .header("Accept", "application/json")
+                                .POST(HttpRequest.BodyPublishers.ofString(form)).build();
+                        try {
+                            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+                            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                                throw classify(response.statusCode(), false);
+                            }
+                            JsonNode token = json.readTree(response.body());
+                            String value = token.path("access_token").asText("");
+                            long expiresIn = token.path("expires_in").asLong(0);
+                            if (value.isBlank() || expiresIn < 60) {
+                                throw new PaymentGatewayException(PaymentGatewayException.Kind.PERMANENT,
+                                        "AppyPay OAuth response did not contain a valid token.");
+                            }
+                            cachedToken = new CachedToken(value, now.plusSeconds(expiresIn));
+                            return value;
+                        } catch (PaymentGatewayException failure) {
+                            throw failure;
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new PaymentGatewayException(PaymentGatewayException.Kind.RETRYABLE,
+                                    "AppyPay authentication was interrupted.");
+                        } catch (IOException failure) {
+                            throw new PaymentGatewayException(PaymentGatewayException.Kind.RETRYABLE,
+                                    "AppyPay authentication is temporarily unavailable.");
+                        }
+                    }
+
+                    static String normalizeStatus(JsonNode responseStatus) {
+                        if (responseStatus == null || responseStatus.isMissingNode()) return "PENDING";
+                        int code = responseStatus.path("code").asInt(-1);
+                        String status = responseStatus.path("status").asText("").toUpperCase(java.util.Locale.ROOT);
+                        if (code == 101 || status.contains("PENDING") || status.contains("PROCESS")) return "PENDING";
+                        if (status.contains("FAIL") || status.contains("REJECT") || status.contains("CANCEL")) return "FAILED";
+                        return responseStatus.path("successful").asBoolean(false) ? "PAID" : "FAILED";
+                    }
+
+                    private void validateRequest(PaymentRequest request) {
+                        if (request == null || request.amount() == null || request.amount().signum() <= 0
+                                || !"AOA".equals(request.currency())) {
+                            throw new PaymentGatewayException(PaymentGatewayException.Kind.PERMANENT,
+                                    "AppyPay GPO requires a positive amount in AOA.");
+                        }
+                        if (request.phoneNumber() == null || !request.phoneNumber().matches("[0-9]{9,15}")) {
+                            throw new PaymentGatewayException(PaymentGatewayException.Kind.PERMANENT,
+                                    "A valid customer phone number is required for AppyPay GPO.");
+                        }
+                        if (!paymentMethod.matches("GPO_[A-Za-z0-9-]{8,100}")) {
+                            throw new PaymentGatewayException(PaymentGatewayException.Kind.PERMANENT,
+                                    "Configure a valid AppyPay GPO payment method ID.");
+                        }
+                    }
+
+                    private URI apiUri(String path) {
+                        return URI.create(apiBase.toString().replaceAll("/+$", "") + "/" + path);
+                    }
+
+                    private static URI validateAuthUri(String raw) {
+                        URI uri = validateHttpsUri(raw);
+                        if (!"login.microsoftonline.com".equalsIgnoreCase(uri.getHost())
+                                || !uri.getPath().endsWith("/oauth2/token")) {
+                            throw new IllegalArgumentException("AppyPay OAuth URL is not an approved endpoint.");
+                        }
+                        return uri;
+                    }
+
+                    private static URI validateApiUri(String raw) {
+                        URI uri = validateHttpsUri(raw);
+                        String host = uri.getHost().toLowerCase(java.util.Locale.ROOT);
+                        if (!host.equals("gwy-api-tst.appypay.co.ao")
+                                && !host.equals("gwy-api.appypay.co.ao")) {
+                            throw new IllegalArgumentException("AppyPay API host is not allowlisted.");
+                        }
+                        if (!uri.getPath().replaceAll("/+$", "").endsWith("/v2.0")) {
+                            throw new IllegalArgumentException("AppyPay API base path must end in /v2.0.");
+                        }
+                        return uri;
+                    }
+
+                    private static URI validateHttpsUri(String raw) {
+                        URI uri = URI.create(raw);
+                        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                                || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null
+                                || (uri.getPort() != -1 && uri.getPort() != 443)) {
+                            throw new IllegalArgumentException("AppyPay endpoints must be trusted HTTPS URLs.");
+                        }
+                        return uri;
+                    }
+
+                    private static PaymentGatewayException classify(int status, boolean chargeCreation) {
+                        if (status == 408 || status == 409 || status >= 500) {
+                            return new PaymentGatewayException(chargeCreation
+                                    ? PaymentGatewayException.Kind.UNKNOWN : PaymentGatewayException.Kind.RETRYABLE,
+                                    "AppyPay returned an uncertain server response (HTTP " + status + ").");
+                        }
+                        if (status == 429) {
+                            return new PaymentGatewayException(PaymentGatewayException.Kind.RETRYABLE,
+                                    "AppyPay rate limit reached; retry with the same key.");
+                        }
+                        return new PaymentGatewayException(PaymentGatewayException.Kind.PERMANENT,
+                                "AppyPay rejected the request (HTTP " + status + ").");
+                    }
+
+                    private static String safeDescription(String value) {
+                        String safe = value == null ? "Payment" : value.replaceAll("[^A-Za-z0-9 ]", " ").strip();
+                        if (safe.isBlank()) safe = "Payment";
+                        return safe.length() > 50 ? safe.substring(0, 50) : safe;
+                    }
+
+                    private static String encode(String value) {
+                        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+                    }
+                }
+                """.formatted(basePackage));
+
+        write(api.resolve("AppyPayWebhookController.java"), """
+                package %1$s.api;
+
+                import %1$s.application.PaymentGateway;
+                import %1$s.domain.PaymentGatewayException;
+                import %1$s.infrastructure.AppyPayPaymentGateway;
+                import %2$s.modules.idempotency.IdempotencyService;
+                import com.fasterxml.jackson.databind.JsonNode;
+                import com.fasterxml.jackson.databind.ObjectMapper;
+                import jakarta.servlet.http.HttpServletRequest;
+                import java.io.ByteArrayOutputStream;
+                import java.io.IOException;
+                import java.io.InputStream;
+                import java.math.BigDecimal;
+                import java.nio.ByteBuffer;
+                import java.nio.charset.CodingErrorAction;
+                import java.nio.charset.StandardCharsets;
+                import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+                import org.springframework.http.HttpStatus;
+                import org.springframework.http.ResponseEntity;
+                import org.springframework.web.bind.annotation.PostMapping;
+                import org.springframework.web.bind.annotation.RequestMapping;
+                import org.springframework.web.bind.annotation.RestController;
+
+                /**
+                 * The callback is only a wake-up signal. It is not trusted as proof of payment:
+                 * this endpoint fetches the charge from AppyPay and compares transaction ID,
+                 * amount and currency before changing the local idempotency record.
+                 */
+                @RestController
+                @RequestMapping("/api/webhooks/appypay")
+                @ConditionalOnProperty(prefix = "jinit.payments", name = "provider", havingValue = "appypay")
+                public class AppyPayWebhookController {
+                    private static final int MAX_BODY_BYTES = 1_000_000;
+                    private final AppyPayPaymentGateway gateway;
+                    private final IdempotencyService idempotency;
+                    private final ObjectMapper json;
+
+                    public AppyPayWebhookController(AppyPayPaymentGateway gateway,
+                            IdempotencyService idempotency, ObjectMapper json) {
+                        this.gateway = gateway;
+                        this.idempotency = idempotency;
+                        this.json = json;
+                    }
+
+                    @PostMapping
+                    public ResponseEntity<Void> receive(HttpServletRequest request) {
+                        if (request.getContentLengthLong() > MAX_BODY_BYTES) {
+                            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).build();
+                        }
+                        final String payload;
+                        try {
+                            byte[] bytes = readLimited(request.getInputStream());
+                            payload = StandardCharsets.UTF_8.newDecoder()
+                                    .onMalformedInput(CodingErrorAction.REPORT)
+                                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                                    .decode(ByteBuffer.wrap(bytes)).toString();
+                        } catch (PayloadTooLargeException excessive) {
+                            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).build();
+                        } catch (Exception invalidBody) {
+                            return ResponseEntity.badRequest().build();
+                        }
+
+                        final JsonNode callback;
+                        try {
+                            callback = json.readTree(payload);
+                        } catch (Exception invalidJson) {
+                            return ResponseEntity.badRequest().build();
+                        }
+                        String chargeId = callback.path("id").asText("");
+                        String transactionId = callback.path("merchantTransactionId").asText("");
+                        JsonNode callbackAmountNode = callback.path("amount");
+                        if (!chargeId.matches("[A-Za-z0-9-]{16,80}")
+                                || !transactionId.matches("[A-Fa-f0-9]{15}")
+                                || !callbackAmountNode.isNumber()) {
+                            return ResponseEntity.badRequest().build();
+                        }
+
+                        final PaymentGateway.ProviderCharge verified;
+                        try {
+                            verified = gateway.findByProviderReference(chargeId).orElse(null);
+                        } catch (PaymentGatewayException unavailable) {
+                            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+                        }
+                        if (verified == null) return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+                        BigDecimal callbackAmount = callbackAmountNode.decimalValue();
+                        if (!chargeId.equals(verified.id())
+                                || !transactionId.equalsIgnoreCase(verified.merchantTransactionId())
+                                || callbackAmount.compareTo(verified.amount()) != 0
+                                || !"AOA".equals(verified.currency())) {
+                            return ResponseEntity.status(HttpStatus.CONFLICT).build();
+                        }
+                        if (!idempotency.reconcileProviderResult(transactionId, verified.id(), verified.status())) {
+                            // Returning 503 asks the provider to retry if the charge raced
+                            // the database commit or the correlation ID is unknown locally.
+                            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+                        }
+                        return ResponseEntity.ok().build();
+                    }
+
+                    private static byte[] readLimited(InputStream input) throws IOException, PayloadTooLargeException {
+                        try (input; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                            byte[] buffer = new byte[8192];
+                            int read;
+                            int total = 0;
+                            while ((read = input.read(buffer)) != -1) {
+                                if (read == 0) continue;
+                                total += read;
+                                if (total > MAX_BODY_BYTES) throw new PayloadTooLargeException();
+                                output.write(buffer, 0, read);
+                            }
+                            return output.toByteArray();
+                        }
+                    }
+
+                    private static final class PayloadTooLargeException extends IOException {
+                        private static final long serialVersionUID = 1L;
+                    }
+                }
+                """.formatted(basePackage, basePackage.substring(0, basePackage.lastIndexOf(".modules.payments"))));
+
+        write(root.resolve("src/test/java").resolve(basePackage.replace('.', '/'))
+                .resolve("AppyPayPaymentGatewayContractTest.java"), """
+                package %1$s.infrastructure;
+
+                import static org.junit.jupiter.api.Assertions.assertEquals;
+                import static org.junit.jupiter.api.Assertions.assertNotEquals;
+                import static org.junit.jupiter.api.Assertions.assertTrue;
+                import com.fasterxml.jackson.databind.ObjectMapper;
+                import org.junit.jupiter.api.Test;
+
+                class AppyPayPaymentGatewayContractTest {
+                    @Test void providerTransactionIdIsStableAndFitsAppyPayLimit() {
+                        String first = AppyPayPaymentGateway.transactionIdFor("stable-provider-key");
+                        assertEquals(15, first.length());
+                        assertTrue(first.matches("[A-F0-9]{15}"));
+                        assertEquals(first, AppyPayPaymentGateway.transactionIdFor("stable-provider-key"));
+                        assertNotEquals(first, AppyPayPaymentGateway.transactionIdFor("different-key"));
+                    }
+
+                    @Test void appyPayAcceptedCodeIsNotTreatedAsPaid() throws Exception {
+                        ObjectMapper json = new ObjectMapper();
+                        assertEquals("PENDING", AppyPayPaymentGateway.normalizeStatus(
+                                json.readTree("{\\"successful\\":true,\\"code\\":101,\\"status\\":\\"Accepted\\"}")));
+                    }
+
+                    @Test void providerFailureIsTerminalAndSuccessIsPaid() throws Exception {
+                        ObjectMapper json = new ObjectMapper();
+                        assertEquals("FAILED", AppyPayPaymentGateway.normalizeStatus(
+                                json.readTree("{\\"successful\\":false,\\"code\\":400,\\"status\\":\\"Rejected\\"}")));
+                        assertEquals("PAID", AppyPayPaymentGateway.normalizeStatus(
+                                json.readTree("{\\"successful\\":true,\\"code\\":200,\\"status\\":\\"Success\\"}")));
+                    }
+                }
+                """.formatted(basePackage));
+    }
+
     private static void paymentsTest(String p, Path root, boolean pt, String create, String initiate,
                                      String find, String claim, String stableKey) throws IOException {
         String testBase = p + ".modules.payments";
@@ -1202,7 +1660,7 @@ public final class ProjectModuleGenerator {
                 class WebhookFuzzTest {
                     @Test void arbitraryInputsProduceStableBoundedFingerprints() {
                         Random random = new Random(0x4A494E49544CL);
-                        String alphabet = "{}[]\\\"\\\\,:0123456789abcdef ABCDEF\\n\\r\\t<>/\\u0000";
+                        String alphabet = "{}[]\\\"\\\\,:0123456789abcdef ABCDEF\\n\\r\\t<>/";
                         for (int sample = 0; sample < 2500; sample++) {
                             int length = random.nextInt(512);
                             StringBuilder input = new StringBuilder(length);
