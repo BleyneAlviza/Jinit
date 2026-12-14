@@ -34,6 +34,7 @@ final class NativeProcessIsolation {
 
     static Process start(List<String> command, Path directory, boolean inheritInput,
                          Map<String, String> environment) throws IOException {
+        requireExecutable(command, environment);
         if (isWindows()) return startWindows(command, directory, inheritInput, environment);
         if (isLinux()) return startLinux(command, directory, inheritInput, environment);
 
@@ -41,6 +42,43 @@ final class NativeProcessIsolation {
         Process process = builder.start();
         LAUNCHES.put(process.pid(), new LaunchInfo(Kind.FALLBACK, null, null));
         return process;
+    }
+
+    /** Preserve ProcessBuilder's launch-time missing-executable semantics before wrapping the command. */
+    private static void requireExecutable(List<String> command, Map<String, String> environment) throws IOException {
+        if (command == null || command.isEmpty() || command.get(0) == null || command.get(0).isBlank()) {
+            throw new IOException("command executable is missing");
+        }
+        String executable = command.get(0);
+        Path supplied = Path.of(executable);
+        boolean explicitPath = supplied.isAbsolute()
+                || executable.contains("/") || executable.contains("\\");
+        if (explicitPath) {
+            if (!Files.isRegularFile(supplied) || (!isWindows() && !Files.isExecutable(supplied))) {
+                throw new IOException("Cannot run program " + executable + ": executable not found");
+            }
+            return;
+        }
+
+        String path = environment == null ? null : environment.get("PATH");
+        if (path == null || path.isBlank()) path = System.getenv("PATH");
+        String extensions = isWindows() ? System.getenv("PATHEXT") : "";
+        List<String> candidates = new ArrayList<>();
+        candidates.add(executable);
+        if (isWindows() && !executable.contains(".")) {
+            if (extensions == null || extensions.isBlank()) extensions = ".COM;.EXE;.BAT;.CMD";
+            for (String extension : extensions.split(";")) candidates.add(executable + extension);
+        }
+        if (path != null) {
+            for (String entry : path.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
+                if (entry.isBlank()) continue;
+                for (String candidateName : candidates) {
+                    Path candidate = Path.of(entry).resolve(candidateName);
+                    if (Files.isRegularFile(candidate) && (isWindows() || Files.isExecutable(candidate))) return;
+                }
+            }
+        }
+        throw new IOException("Cannot run program " + executable + ": executable not found on PATH");
     }
 
     private static Process startLinux(List<String> command, Path directory, boolean inheritInput,
