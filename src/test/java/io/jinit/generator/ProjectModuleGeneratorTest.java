@@ -99,7 +99,7 @@ class ProjectModuleGeneratorTest {
         String wrapper = Files.readString(temp.resolve(".mvn/wrapper/maven-wrapper.properties"));
         assertTrue(pom.contains("<artifactId>spring-boot-starter-json</artifactId>"));
         assertTrue(wrapper.contains("distributionUrl=https://dlcdn.apache.org/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.zip"));
-        assertTrue(wrapper.contains("wrapperUrl=https\\://repo.maven.apache.org"));
+        assertTrue(wrapper.contains("wrapperUrl=https://repo.maven.apache.org"));
     }
 
     @Test
