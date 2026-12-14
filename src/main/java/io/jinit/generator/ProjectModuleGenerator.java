@@ -757,8 +757,14 @@ public final class ProjectModuleGenerator {
                 }
                 """.formatted(basePackage));
 
+        Path gatewaySourceFile = infrastructure.resolve("AppyPayPaymentGateway.java");
+        String gatewaySource = Files.readString(gatewaySourceFile);
+        gatewaySource = gatewaySource.replace("initiatePayment(",
+                pt ? "iniciarPagamento(" : "initiatePayment(");
+        Files.writeString(gatewaySourceFile, gatewaySource);
+
         if (jackson3) {
-            adaptJackson3(infrastructure.resolve("AppyPayPaymentGateway.java"));
+            adaptJackson3(gatewaySourceFile);
             adaptJackson3(api.resolve("AppyPayWebhookController.java"));
             adaptJackson3(root.resolve("src/test/java").resolve(basePackage.replace('.', '/'))
                     .resolve("AppyPayPaymentGatewayContractTest.java"));
