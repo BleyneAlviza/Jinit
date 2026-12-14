@@ -1113,7 +1113,8 @@ public final class ProjectModuleGenerator {
                     private static String fingerprint(PaymentRequest paymentRequest) {
                         String material = paymentRequest.orderReference() + "|"
                                 + paymentRequest.amount().stripTrailingZeros().toPlainString() + "|"
-                                + paymentRequest.currency();
+                                + paymentRequest.currency() + "|"
+                                + (paymentRequest.phoneNumber() == null ? "" : paymentRequest.phoneNumber());
                         try {
                             byte[] digest = MessageDigest.getInstance("SHA-256")
                                     .digest(material.getBytes(StandardCharsets.UTF_8));
@@ -1867,6 +1868,15 @@ public final class ProjectModuleGenerator {
                     Optional<IdempotencyRecord> findLockedByProviderTransactionId(String transactionId);
 
                     @Modifying(clearAutomatically = true, flushAutomatically = true)
+                    @Query("UPDATE IdempotencyRecord r SET r.status = :to, r.providerReference = :providerReference, "
+                            + "r.responseStatus = :responseStatus, r.updatedAt = :now, r.expiresAt = :expires "
+                            + "WHERE r.providerTransactionId = :transactionId "
+                            + "AND r.status <> :excludeOne AND r.status <> :excludeTwo")
+                    int reconcile(String transactionId, IdempotencyStatus to, String providerReference,
+                                  String responseStatus, Instant now, Instant expires,
+                                  IdempotencyStatus excludeOne, IdempotencyStatus excludeTwo);
+
+                    @Modifying(clearAutomatically = true, flushAutomatically = true)
                     @Query("UPDATE IdempotencyRecord r SET r.status = :to, r.updatedAt = :now, r.expiresAt = :expires "
                             + "WHERE r.keyHash = :keyHash AND r.status = :from")
                     int transition(String keyHash, IdempotencyStatus from, IdempotencyStatus to, Instant now, Instant expires);
@@ -2033,34 +2043,47 @@ public final class ProjectModuleGenerator {
                                 || !java.util.Set.of("PENDING", "PAID", "FAILED").contains(providerStatus)) {
                             return false;
                         }
-                        IdempotencyRecord record = repository.findLockedByProviderTransactionId(
-                                transactionId.toUpperCase(java.util.Locale.ROOT)).orElse(null);
-                        if (record == null) return false;
                         Instant now = Instant.now();
-                        if ("PAID".equals(providerStatus)) {
-                            if (record.getStatus() == IdempotencyStatus.SUCCEEDED
-                                    && "PAID".equals(record.getResponseStatus())) return true;
-                            record.setStatus(IdempotencyStatus.SUCCEEDED);
-                            record.setProviderReference(providerReference);
-                            record.setResponseStatus("PAID");
-                        } else if ("FAILED".equals(providerStatus)) {
-                            if (record.getStatus() == IdempotencyStatus.SUCCEEDED) return false;
-                            if (record.getStatus() == IdempotencyStatus.PERMANENT_FAILURE
-                                    && "FAILED".equals(record.getResponseStatus())) return true;
-                            record.setStatus(IdempotencyStatus.PERMANENT_FAILURE);
-                            record.setProviderReference(providerReference);
-                            record.setResponseStatus("FAILED");
-                        } else {
-                            if (record.getStatus() == IdempotencyStatus.SUCCEEDED
-                                    || record.getStatus() == IdempotencyStatus.PERMANENT_FAILURE) return false;
-                            record.setStatus(IdempotencyStatus.UNKNOWN);
-                            record.setProviderReference(providerReference);
-                            record.setResponseStatus("PENDING");
+                        Instant expires = now.plus(LEASE);
+                        IdempotencyStatus target;
+                        IdempotencyStatus excludeOne;
+                        IdempotencyStatus excludeTwo;
+                        String responseStatus = providerStatus;
+                        switch (providerStatus) {
+                            case "PAID" -> {
+                                target = IdempotencyStatus.SUCCEEDED;
+                                // A previously terminal provider failure must not be silently rewritten.
+                                excludeOne = IdempotencyStatus.PERMANENT_FAILURE;
+                                excludeTwo = IdempotencyStatus.PERMANENT_FAILURE;
+                            }
+                            case "FAILED" -> {
+                                target = IdempotencyStatus.PERMANENT_FAILURE;
+                                // A confirmed success is terminal and cannot be downgraded by a stale event.
+                                excludeOne = IdempotencyStatus.SUCCEEDED;
+                                excludeTwo = IdempotencyStatus.SUCCEEDED;
+                            }
+                            default -> {
+                                target = IdempotencyStatus.UNKNOWN;
+                                // Pending is never allowed to replace either terminal outcome.
+                                excludeOne = IdempotencyStatus.SUCCEEDED;
+                                excludeTwo = IdempotencyStatus.PERMANENT_FAILURE;
+                            }
                         }
-                        record.setUpdatedAt(now);
-                        record.setExpiresAt(now.plus(LEASE));
-                        repository.saveAndFlush(record);
-                        return true;
+                        int updated = repository.reconcile(transactionId.toUpperCase(java.util.Locale.ROOT),
+                                target, providerReference, responseStatus, now, expires, excludeOne, excludeTwo);
+                        if (updated == 1) return true;
+
+                        IdempotencyRecord current = repository.findLockedByProviderTransactionId(
+                                transactionId.toUpperCase(java.util.Locale.ROOT)).orElse(null);
+                        if (current == null) return false;
+                        return switch (providerStatus) {
+                            case "PAID" -> current.getStatus() == IdempotencyStatus.SUCCEEDED
+                                    && "PAID".equals(current.getResponseStatus());
+                            case "FAILED" -> current.getStatus() == IdempotencyStatus.PERMANENT_FAILURE
+                                    && "FAILED".equals(current.getResponseStatus());
+                            default -> current.getStatus() == IdempotencyStatus.UNKNOWN
+                                    && "PENDING".equals(current.getResponseStatus());
+                        };
                     }
 
                     private static void validate(String namespace, String key) {
