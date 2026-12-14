@@ -412,6 +412,17 @@ final class ProjectTemplates {
                 ? (english ? "# Configure the provider webhook signing secret.\n" : "# Configura o segredo de assinatura do webhook do fornecedor.\n")
                   + "JINIT_WEBHOOK_SECRET=\n"
                 : "";
+        String payments = c.selectedModules().contains("payments")
+                ? "# Payment provider is disabled by default. Enable only after merchant onboarding.\\n"
+                  + "JINIT_PAYMENTS_PROVIDER=unconfigured\\n"
+                  + "# AppyPay sandbox defaults; obtain credentials and an approved GPO method from AppyPay.\\n"
+                  + "JINIT_APPYPAY_AUTH_URL=https://login.microsoftonline.com/appypaydev.onmicrosoft.com/oauth2/token\\n"
+                  + "JINIT_APPYPAY_API_BASE_URL=https://gwy-api-tst.appypay.co.ao/v2.0\\n"
+                  + "JINIT_APPYPAY_CLIENT_ID=\\n"
+                  + "JINIT_APPYPAY_CLIENT_SECRET=\\n"
+                  + "JINIT_APPYPAY_RESOURCE=2aed7612-de64-46b5-9e59-1f48f8902d14\\n"
+                  + "JINIT_APPYPAY_PAYMENT_METHOD=\\n"
+                : "";
         String bootstrap = c.authenticationEnabled()
                 ? (english
                     ? "# First startup only; disable this afterwards and remove the password.\n"
@@ -439,7 +450,7 @@ final class ProjectTemplates {
                 %s%s%s
                 """.formatted(header, c.name(), redis, c.bcryptStrength(), c.rateLimit(), c.rateLimitMaxRequests(),
                 c.rateLimitWindow(), c.rateLimitBanDuration(), c.rateLimitFailOpen(), c.name(), c.name(),
-                c.accessTokenTtl(), database, webhook, bootstrap);
+                c.accessTokenTtl(), database, webhook, bootstrap) + payments;
     }
 
     static String compose(ProjectConfig c) {

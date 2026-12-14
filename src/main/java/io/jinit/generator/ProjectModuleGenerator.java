@@ -1189,6 +1189,40 @@ public final class ProjectModuleGenerator {
                     }
                 }
                 """.formatted(testBase, register, receive));
+
+        write(testDir.resolve("WebhookFuzzTest.java"), """
+                package %1$s;
+
+                import static org.junit.jupiter.api.Assertions.assertEquals;
+                import static org.junit.jupiter.api.Assertions.assertTrue;
+                import java.util.Random;
+                import org.junit.jupiter.api.Test;
+
+                /** Deterministic parser fuzz smoke test; keep the seed fixed for reproducibility. */
+                class WebhookFuzzTest {
+                    @Test void arbitraryInputsProduceStableBoundedFingerprints() {
+                        Random random = new Random(0x4A494E49544CL);
+                        String alphabet = "{}[]\\\"\\\\,:0123456789abcdef ABCDEF\\n\\r\\t<>/\\u0000";
+                        for (int sample = 0; sample < 2500; sample++) {
+                            int length = random.nextInt(512);
+                            StringBuilder input = new StringBuilder(length);
+                            for (int i = 0; i < length; i++) {
+                                input.append(alphabet.charAt(random.nextInt(alphabet.length())));
+                            }
+                            String value = input.toString();
+                            String first = PayloadFingerprint.fingerprint(value);
+                            assertTrue(first.matches("[0-9a-f]{64}"), "fingerprint must remain a SHA-256 hex digest");
+                            assertEquals(first, PayloadFingerprint.fingerprint(value),
+                                    "same bytes must always produce the same fingerprint");
+                        }
+                    }
+
+                    @Test void canonicalJsonFormattingDoesNotChangeDigest() {
+                        assertEquals(PayloadFingerprint.fingerprint("{\\"b\\":1,\\"a\\":2}"),
+                                PayloadFingerprint.fingerprint("{ \\"a\\" : 2.0 , \\"b\\" : 1e0 }"));
+                    }
+                }
+                """.formatted(testBase));
     }
 
     private static void idempotency(String p, Path root, boolean pt) throws IOException {
