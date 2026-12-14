@@ -140,6 +140,7 @@ public final class ProjectModuleGenerator {
                 import java.security.NoSuchAlgorithmException;
                 import org.springframework.http.HttpStatus;
                 import org.springframework.stereotype.Service;
+                import org.springframework.transaction.annotation.Transactional;
                 import org.springframework.web.server.ResponseStatusException;
                 @Service
                 public class PaymentService {
@@ -1228,6 +1229,8 @@ public final class ProjectModuleGenerator {
                     private IdempotencyStatus status = IdempotencyStatus.IN_PROGRESS;
                     @Column(name = "provider_reference", length = 255)
                     private String providerReference;
+                    @Column(name = "provider_transaction_id", length = 15, unique = true)
+                    private String providerTransactionId;
                     @Column(name = "response_status", length = 64)
                     private String responseStatus;
                     @Column(name = "created_at", nullable = false)
@@ -1251,12 +1254,14 @@ public final class ProjectModuleGenerator {
                     public String getRequestFingerprint() { return requestFingerprint; }
                     public IdempotencyStatus getStatus() { return status; }
                     public String getProviderReference() { return providerReference; }
+                    public String getProviderTransactionId() { return providerTransactionId; }
                     public String getResponseStatus() { return responseStatus; }
                     public Instant getCreatedAt() { return createdAt; }
                     public Instant getUpdatedAt() { return updatedAt; }
                     public Instant getExpiresAt() { return expiresAt; }
                     public void setStatus(IdempotencyStatus status) { this.status = status; }
                     public void setProviderReference(String providerReference) { this.providerReference = providerReference; }
+                    public void setProviderTransactionId(String providerTransactionId) { this.providerTransactionId = providerTransactionId; }
                     public void setResponseStatus(String responseStatus) { this.responseStatus = responseStatus; }
                     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
                     public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
@@ -1265,12 +1270,23 @@ public final class ProjectModuleGenerator {
         write(base.resolve("IdempotencyRecordRepository.java"), """
                 package %1$s;
                 import java.time.Instant;
+                import java.util.Optional;
+                import jakarta.persistence.LockModeType;
                 import org.springframework.data.jpa.repository.JpaRepository;
+                import org.springframework.data.jpa.repository.Lock;
                 import org.springframework.data.jpa.repository.Modifying;
                 import org.springframework.data.jpa.repository.Query;
                 /** Spring Data repository contracts remain in English. Conditional updates
                  *  make every lifecycle transition atomic at the database. */
                 public interface IdempotencyRecordRepository extends JpaRepository<IdempotencyRecord, String> {
+                    @Lock(LockModeType.PESSIMISTIC_WRITE)
+                    @Query("SELECT r FROM IdempotencyRecord r WHERE r.keyHash = :keyHash")
+                    Optional<IdempotencyRecord> findLockedByKeyHash(String keyHash);
+
+                    @Lock(LockModeType.PESSIMISTIC_WRITE)
+                    @Query("SELECT r FROM IdempotencyRecord r WHERE r.providerTransactionId = :transactionId")
+                    Optional<IdempotencyRecord> findLockedByProviderTransactionId(String transactionId);
+
                     @Modifying(clearAutomatically = true, flushAutomatically = true)
                     @Query("UPDATE IdempotencyRecord r SET r.status = :to, r.updatedAt = :now, r.expiresAt = :expires "
                             + "WHERE r.keyHash = :keyHash AND r.status = :from")
@@ -1403,6 +1419,68 @@ public final class ProjectModuleGenerator {
                         Instant now = Instant.now();
                         return repository.transition(keyHash, IdempotencyStatus.IN_PROGRESS, target,
                                 now, now.plus(LEASE)) == 1;
+                    }
+
+                    /** Persist the provider correlation ID before the network call can emit a webhook. */
+                    @Transactional
+                    public boolean bindProviderTransactionId(String namespace, String key, String transactionId) {
+                        validate(namespace, key);
+                        if (transactionId == null || !transactionId.matches("[A-Fa-f0-9]{15}")) {
+                            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid provider transaction ID");
+                        }
+                        String keyHash = %2$s(namespace, key);
+                        IdempotencyRecord record = repository.findLockedByKeyHash(keyHash).orElse(null);
+                        if (record == null || record.getStatus() != IdempotencyStatus.IN_PROGRESS) return false;
+                        if (record.getProviderTransactionId() != null) {
+                            return record.getProviderTransactionId().equalsIgnoreCase(transactionId);
+                        }
+                        record.setProviderTransactionId(transactionId.toUpperCase(java.util.Locale.ROOT));
+                        record.setUpdatedAt(Instant.now());
+                        repository.saveAndFlush(record);
+                        return true;
+                    }
+
+                    /**
+                     * Reconcile a webhook only after a fresh provider-side lookup has
+                     * verified its transaction ID, amount, currency and provider state.
+                     * PENDING remains UNKNOWN (never retry blindly); PAID and FAILED
+                     * become terminal states. Stale events cannot downgrade a terminal result.
+                     */
+                    @Transactional
+                    public boolean reconcileProviderResult(String transactionId, String providerReference, String providerStatus) {
+                        if (transactionId == null || !transactionId.matches("[A-Fa-f0-9]{15}")
+                                || providerReference == null || providerReference.isBlank()
+                                || !java.util.Set.of("PENDING", "PAID", "FAILED").contains(providerStatus)) {
+                            return false;
+                        }
+                        IdempotencyRecord record = repository.findLockedByProviderTransactionId(
+                                transactionId.toUpperCase(java.util.Locale.ROOT)).orElse(null);
+                        if (record == null) return false;
+                        Instant now = Instant.now();
+                        if ("PAID".equals(providerStatus)) {
+                            if (record.getStatus() == IdempotencyStatus.SUCCEEDED
+                                    && "PAID".equals(record.getResponseStatus())) return true;
+                            record.setStatus(IdempotencyStatus.SUCCEEDED);
+                            record.setProviderReference(providerReference);
+                            record.setResponseStatus("PAID");
+                        } else if ("FAILED".equals(providerStatus)) {
+                            if (record.getStatus() == IdempotencyStatus.SUCCEEDED) return false;
+                            if (record.getStatus() == IdempotencyStatus.PERMANENT_FAILURE
+                                    && "FAILED".equals(record.getResponseStatus())) return true;
+                            record.setStatus(IdempotencyStatus.PERMANENT_FAILURE);
+                            record.setProviderReference(providerReference);
+                            record.setResponseStatus("FAILED");
+                        } else {
+                            if (record.getStatus() == IdempotencyStatus.SUCCEEDED
+                                    || record.getStatus() == IdempotencyStatus.PERMANENT_FAILURE) return false;
+                            record.setStatus(IdempotencyStatus.UNKNOWN);
+                            record.setProviderReference(providerReference);
+                            record.setResponseStatus("PENDING");
+                        }
+                        record.setUpdatedAt(now);
+                        record.setExpiresAt(now.plus(LEASE));
+                        repository.saveAndFlush(record);
+                        return true;
                     }
 
                     private static void validate(String namespace, String key) {
