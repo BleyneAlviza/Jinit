@@ -1995,6 +1995,49 @@ public final class ProjectModuleGenerator {
                         : "Only a namespaced SHA-256 digest is stored; the client key is never persisted.",
                 pt ? "Não coloques uma transacção externa neste método: uma inserção duplicada tem de ser revertida independentemente antes de ser indicada como chave existente."
                         : "Do not put an outer transaction around this method: a duplicate insert must roll back independently before it is reported as an existing key."));
+
+        String testPackage = p + ".modules.idempotency";
+        write(root.resolve("src/test/java").resolve(testPackage.replace('.', '/'))
+                .resolve("IdempotencyReconciliationTest.java"), """
+                package %1$s;
+
+                import static org.junit.jupiter.api.Assertions.assertEquals;
+                import static org.junit.jupiter.api.Assertions.assertFalse;
+                import static org.junit.jupiter.api.Assertions.assertTrue;
+                import org.junit.jupiter.api.Test;
+                import org.springframework.beans.factory.annotation.Autowired;
+                import org.springframework.boot.test.context.SpringBootTest;
+                import org.springframework.test.context.ActiveProfiles;
+
+                @SpringBootTest
+                @ActiveProfiles("test")
+                class IdempotencyReconciliationTest {
+                    @Autowired IdempotencyService service;
+
+                    @Test void pendingPaymentReconcilesOnceAndCannotBeDowngraded() {
+                        String key = "reconciliation-test-001";
+                        String transactionId = "ABCDEF012345678";
+                        String fingerprint = "a".repeat(64);
+                        assertEquals(IdempotencyService.Outcome.CLAIMED,
+                                service.%2$s("payments", key, fingerprint).outcome());
+                        assertTrue(service.bindProviderTransactionId("payments", key, transactionId));
+                        assertTrue(service.reconcileProviderResult(transactionId, "50625c7f-894b-410b-9ee8-6ef958a534d9", "PENDING"));
+                        assertEquals(IdempotencyService.Outcome.UNKNOWN_OUTCOME,
+                                service.%2$s("payments", key, fingerprint).outcome());
+                        assertTrue(service.reconcileProviderResult(transactionId, "50625c7f-894b-410b-9ee8-6ef958a534d9", "PAID"));
+                        IdempotencyService.Claim paid = service.%2$s("payments", key, fingerprint);
+                        assertEquals(IdempotencyService.Outcome.REPLAY_SUCCEEDED, paid.outcome());
+                        assertEquals("PAID", paid.responseStatus());
+                        assertFalse(service.reconcileProviderResult(transactionId, "50625c7f-894b-410b-9ee8-6ef958a534d9", "FAILED"));
+                        assertEquals("PAID", service.%2$s("payments", key, fingerprint).responseStatus());
+                    }
+
+                    @Test void unknownProviderTransactionCannotReconcileAnUnmappedPayment() {
+                        assertFalse(service.reconcileProviderResult("ABCDEF012345678",
+                                "50625c7f-894b-410b-9ee8-6ef958a534d9", "PAID"));
+                    }
+                }
+                """.formatted(testPackage, claim));
     }
 
     private static void notifications(String p, Path root, boolean pt) throws IOException {
