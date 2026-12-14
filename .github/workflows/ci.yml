@@ -90,7 +90,7 @@ jobs:
           if [[ "$READY" != "1" ]]; then cat "$START_LOG"; echo "jinit start did not reach Spring Boot readiness" >&2; exit 1; fi
           docker compose -f "$PROJECT/compose.yaml" ps
           python3 "$GITHUB_WORKSPACE/scripts/smoke-load.py" --url http://127.0.0.1:8080/actuator/health --requests 200 --concurrency 20 --max-p95-ms 5000
-          docker run --rm --network host -v "$RUNNER_TEMP:/zap/wrk/:rw" ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:8080 -m 1 -I -r /zap/wrk/jinit-zap-baseline.html -T 5
+          docker run --rm --network host -v "$RUNNER_TEMP:/zap/wrk/:rw" ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:8080 -m 1 -I -r jinit-zap-baseline.html -T 5
       - name: Upload OWASP ZAP passive baseline report
         if: always() && matrix.java == '21'
         uses: actions/upload-artifact@v4
