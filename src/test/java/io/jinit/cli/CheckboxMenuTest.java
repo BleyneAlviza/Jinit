@@ -75,7 +75,7 @@ class CheckboxMenuTest {
                 new Choice("module-3", "literal:Module 3", "menu.multiselect.packageDescription"));
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         Console console = new Console(new ByteArrayInputStream(
-                "2\\n/no-match\\n/\\n\\n".getBytes(StandardCharsets.UTF_8)),
+                "2\n/no-match\n/\n\n".getBytes(StandardCharsets.UTF_8)),
                 new PrintStream(output, true, StandardCharsets.UTF_8));
         CheckboxMenu menu = new CheckboxMenu(console, new Messages(Language.EN));
         Set<String> selected = menu.select("Modules", choices, Set.of());

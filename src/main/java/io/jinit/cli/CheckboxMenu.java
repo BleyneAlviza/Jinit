@@ -44,7 +44,7 @@ public final class CheckboxMenu {
             foreach ($item in $choices) { if ($item.Selected) { [void]$selected.Add($item.Id) } }
             $cursor = 0
             $query = ""
-            $pageSize = 12
+            $pageSize = [Math]::Max(4, [Math]::Min(12, [Console]::WindowHeight - 8))
             while ($true) {
                 $visible = @($choices | Where-Object {
                     [string]::IsNullOrWhiteSpace($query) -or $_.Id -like "*$query*" -or
@@ -273,24 +273,24 @@ public final class CheckboxMenu {
         int start = (cursor / PAGE_SIZE) * PAGE_SIZE;
         int end = Math.min(choices.size(), start + PAGE_SIZE);
         int width = Math.max(32, terminalWidth() - 2);
-        StringBuilder screen = new StringBuilder("\\u001b[H\\u001b[2J");
-        screen.append(fitLine(title, width)).append('\\n');
+        StringBuilder screen = new StringBuilder("\u001b[H\u001b[2J");
+        screen.append(fitLine(title, width)).append('\n');
         String status = "Exibindo " + (choices.isEmpty() ? 0 : start + 1) + "-" + end
                 + " de " + choices.size() + " | Seleccionados: " + selected.size()
                 + " | Total: " + totalChoices + (query.isBlank() ? "" : " | Pesquisa: " + query);
-        screen.append(fitLine(status, width)).append('\\n');
+        screen.append(fitLine(status, width)).append('\n');
         for (int index = start; index < end; index++) {
             Choice choice = choices.get(index);
             String mark = selected.contains(choice.id()) ? "x" : " ";
             String focus = index == cursor ? ">" : " ";
             String row = focus + " [" + mark + "] " + (index + 1) + ". " + title(choice)
                     + " (" + choice.id() + ")";
-            screen.append(fitLine(row, width)).append('\\n');
+            screen.append(fitLine(row, width)).append('\n');
         }
-        if (choices.isEmpty()) screen.append(fitLine(messages.get("menu.multiselect.noResults"), width)).append('\\n');
-        for (int line = end - start; line < PAGE_SIZE; line++) screen.append('\\n');
-        if (!choices.isEmpty()) screen.append(fitLine(description(choices.get(cursor)), width)).append('\\n');
-        screen.append(fitLine(messages.get("menu.multiselect.hint"), width)).append('\\n');
+        if (choices.isEmpty()) screen.append(fitLine(messages.get("menu.multiselect.noResults"), width)).append('\n');
+        for (int line = end - start; line < PAGE_SIZE; line++) screen.append('\n');
+        if (!choices.isEmpty()) screen.append(fitLine(description(choices.get(cursor)), width)).append('\n');
+        screen.append(fitLine(messages.get("menu.multiselect.hint"), width)).append('\n');
         System.out.print(screen);
         System.out.flush();
     }

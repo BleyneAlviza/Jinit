@@ -2,7 +2,7 @@
 
 ## 1.1.0-SNAPSHOT — em desenvolvimento (2026-12-16)
 
-- Menus multi-selecção com paginação, pesquisa por nome/descrição/ID e selecção preservada entre páginas.
+- Menus multi-selecção com paginação em páginas de 12 itens, pesquisa por nome/descrição/ID e selecção preservada entre páginas.
 - Renderização de ecrã único em terminais ANSI, fallback numerado sem TTY e limites de largura para evitar quebras de linha.
 - Catálogo de dependências específico da versão Spring Boot escolhida; dependências já incluídas pela configuração deixam de aparecer repetidas.
 - JPA fica seleccionável quando ainda não existe persistência; a escolha exige PostgreSQL, MySQL ou H2.

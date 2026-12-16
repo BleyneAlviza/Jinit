@@ -275,7 +275,8 @@ final class ProjectConfigBuilder {
                             msg.get("prompt.packages"), packageChoices, Set.of());
         }
 
-        if (selectedPackages.contains("data-jpa") && database.id().equals("none")) {
+        if ((selectedPackages.contains("data-jpa") || authentication == AuthenticationOption.JWT
+                || ProjectModuleCatalog.requiresDatabase(selectedModules)) && database.id().equals("none")) {
             List<Menu.Option<DatabaseOption>> jpaDatabaseChoices = new ArrayList<>();
             int number = 1;
             for (DatabaseOption option : DatabaseOption.available()) {
