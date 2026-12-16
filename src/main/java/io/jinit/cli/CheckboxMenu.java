@@ -220,17 +220,21 @@ public final class CheckboxMenu {
             page = Math.max(0, Math.min(page, pages - 1));
             int start = page * PAGE_SIZE;
             int end = Math.min(visible.size(), start + PAGE_SIZE);
+            int width = Math.max(32, terminalWidth() - 2);
             console.println("");
-            console.println(title);
-            console.println("Exibindo " + (visible.isEmpty() ? 0 : start + 1) + "-" + end
+            console.println(fitLine(title, width));
+            String status = "Exibindo " + (visible.isEmpty() ? 0 : start + 1) + "-" + end
                     + " de " + visible.size() + " | Seleccionados: " + selected.size()
-                    + (query.isBlank() ? "" : " | Pesquisa: " + query));
+                    + (query.isBlank() ? "" : " | Pesquisa: " + query);
+            console.println(fitLine(status, width));
+            if (visible.isEmpty()) console.println(fitLine(messages.get("menu.multiselect.noResults"), width));
             for (int index = start; index < end; index++) {
                 Choice choice = visible.get(index);
                 String mark = selected.contains(choice.id()) ? "x" : " ";
-                console.println("[" + mark + "] " + (index + 1) + ". " + title(choice) + " (" + choice.id() + ")");
+                String row = "[" + mark + "] " + (index + 1) + ". " + title(choice) + " (" + choice.id() + ")";
+                console.println(fitLine(row, width));
             }
-            console.print(messages.get("menu.multiselect.legacy") + " ");
+            console.print(fitLine(messages.get("menu.multiselect.legacy"), width) + " ");
             String answer = console.readLine();
             if (answer == null || answer.isBlank()) return Set.copyOf(selected);
             if (answer.strip().equalsIgnoreCase("none")) return Set.of();
