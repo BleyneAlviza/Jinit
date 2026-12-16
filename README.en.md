@@ -1,6 +1,6 @@
 # jinit — Modular and secure Spring Boot project initializer
 
-**Development version: 1.0.0-SNAPSHOT.** JInit uses Spring Initializr for project creation and adds architecture choices, selectable building blocks, functional modules, optional dependencies, a security baseline, developer tooling and cross-platform distribution.
+**Development version: 1.1.0-SNAPSHOT.** JInit uses Spring Initializr for project creation and adds architecture choices, selectable building blocks, functional modules, optional dependencies, a security baseline, developer tooling and cross-platform distribution.
 
 **Secure by default. Configurable by design. Understandable in Portuguese or English.**
 
