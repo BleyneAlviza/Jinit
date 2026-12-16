@@ -27,6 +27,13 @@ final class AuthenticationTestTemplates {
                 | GET | `/api/auth/me` | Authenticated user |
                 | GET | `/api/admin/ping` | `ROLE_ADMIN` |
 
+                ## Login rate limiting
+
+                POST /api/auth/login allows 10 requests per client IP in 5 minutes. Further requests receive HTTP 429
+                for 15 minutes, and Retry-After reports the remaining block time. This quota counts all login requests,
+                not only failed credentials. Development uses in-memory per-instance state; Redis-backed profiles
+                use shared atomic state.
+
                 ## Creating the first administrator
 
                 Bootstrap is disabled by default. For the first startup, temporarily configure:
@@ -75,6 +82,13 @@ final class AuthenticationTestTemplates {
                 | POST | `/api/auth/logout` | Utilizador autenticado |
                 | GET | `/api/auth/me` | Utilizador autenticado |
                 | GET | `/api/admin/ping` | `ROLE_ADMIN` |
+
+                ## Limite de pedidos no login
+
+                POST /api/auth/login permite 10 pedidos por IP em 5 minutos. Os pedidos seguintes recebem HTTP 429
+                durante 15 minutos e Retry-After indica o tempo restante de bloqueio. O limite conta todos os pedidos
+                ao login, não apenas credenciais inválidas. Development usa estado em memória por instância; perfis
+                com Redis usam estado partilhado e operações atómicas.
 
                 ## Criar o primeiro administrador
 
@@ -129,6 +143,7 @@ final class AuthenticationTestTemplates {
 
             import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
             import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+            import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
             import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
             @SpringBootTest
@@ -154,6 +169,23 @@ final class AuthenticationTestTemplates {
                     mvc.perform(get("/api/auth/me")
                                     .header("Authorization", "Bearer " + auth.accessToken()))
                             .andExpect(status().isOk());
+                }
+
+                @Test
+                void loginEndpointEnforcesItsDedicatedPerIpRateLimit() throws Exception {
+                    String clientIp = "198.51.100.27";
+                    String body = "{\\\"identifier\\\":\\\"missing-user@example.test\\\",\\\"password\\\":\\\"WrongPassword123!\\\"}";
+                    for (int attempt = 0; attempt < 10; attempt++) {
+                        mvc.perform(post("/api/auth/login")
+                                        .with(request -> { request.setRemoteAddr(clientIp); return request; })
+                                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                                .andExpect(status().isUnauthorized());
+                    }
+                    mvc.perform(post("/api/auth/login")
+                                    .with(request -> { request.setRemoteAddr(clientIp); return request; })
+                                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                            .andExpect(status().isTooManyRequests())
+                            .andExpect(header().exists("Retry-After"));
                 }
 
                 @Test

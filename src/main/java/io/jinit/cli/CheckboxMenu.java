@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
  * Non-TTY/CI sessions retain a numbered-input fallback for reliable automation.
  */
 public final class CheckboxMenu {
+    private static final int PAGE_SIZE = 12;
     private static final String WINDOWS_SCRIPT = """
             param([string]$OptionsPath, [string]$ResultPath, [string]$Title, [string]$Hint)
             $ErrorActionPreference = "Stop"
@@ -35,39 +36,45 @@ public final class CheckboxMenu {
             $selected = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             foreach ($item in $choices) { if ($item.Selected) { [void]$selected.Add($item.Id) } }
             $cursor = 0
+            $query = ""
+            $pageSize = 12
             while ($true) {
+                $visible = @($choices | Where-Object {
+                    [string]::IsNullOrWhiteSpace($query) -or $_.Id -like "*$query*" -or
+                    $_.Title -like "*$query*" -or $_.Description -like "*$query*"
+                })
+                if ($visible.Count -eq 0) { $cursor = 0 }
+                elseif ($cursor -ge $visible.Count) { $cursor = $visible.Count - 1 }
+                $start = [int]([Math]::Floor($cursor / [double]$pageSize) * $pageSize)
+                $end = [Math]::Min($start + $pageSize, $visible.Count)
                 Clear-Host
                 Write-Host $Title
-                $width = [Math]::Max(50, [Console]::WindowWidth)
-                $columns = if ($width -ge 118) { 3 } elseif ($width -ge 76) { 2 } else { 1 }
-                $rows = [Math]::Ceiling($choices.Count / [double]$columns)
-                $cellWidth = [Math]::Max(22, [int][Math]::Floor(($width - 4) / $columns))
-                for ($row = 0; $row -lt $rows; $row++) {
-                    for ($column = 0; $column -lt $columns; $column++) {
-                        $index = $row * $columns + $column
-                        if ($index -ge $choices.Count) { continue }
-                        $item = $choices[$index]
-                        $mark = if ($selected.Contains($item.Id)) { "x" } else { " " }
-                        $focus = if ($index -eq $cursor) { ">" } else { " " }
-                        $label = "$focus [$mark] $($index + 1). $($item.Title) ($($item.Id))"
-                        if ($label.Length -gt $cellWidth) { $label = $label.Substring(0, $cellWidth - 1) + "…" }
-                        Write-Host $label.PadRight($cellWidth) -NoNewline
-                    }
-                    Write-Host ""
+                Write-Host ("Showing {0}-{1} of {2} | Selected: {3} | Search: {4}" -f $(if ($visible.Count -eq 0) { 0 } else { $start + 1 }), $end, $visible.Count, $selected.Count, $query)
+                for ($index = $start; $index -lt $end; $index++) {
+                    $item = $visible[$index]
+                    $mark = if ($selected.Contains($item.Id)) { "x" } else { " " }
+                    $focus = if ($index -eq $cursor) { ">" } else { " " }
+                    Write-Host ("{0} [{1}] {2}. {3} ({4})" -f $focus, $mark, ($index + 1), $item.Title, $item.Id)
                 }
-                Write-Host ""
-                Write-Host $choices[$cursor].Description
+                for ($line = $end; $line -lt ($start + $pageSize); $line++) { Write-Host "" }
+                if ($visible.Count -gt 0) { Write-Host ""; Write-Host $visible[$cursor].Description }
+                else { Write-Host "No results match this search." }
                 Write-Host ""
                 Write-Host $Hint
                 $key = [Console]::ReadKey($true)
+                if ($key.Character -eq '/') { $query = Read-Host "Search (blank clears)"; $cursor = 0; continue }
                 switch ($key.Key) {
-                    "UpArrow" { if ($cursor -ge $columns) { $cursor -= $columns } }
-                    "DownArrow" { if (($cursor + $columns) -lt $choices.Count) { $cursor += $columns } }
-                    "LeftArrow" { if ($cursor -gt 0) { $cursor-- } }
-                    "RightArrow" { if (($cursor + 1) -lt $choices.Count) { $cursor++ } }
+                    "UpArrow" { if ($cursor -gt 0) { $cursor-- } }
+                    "DownArrow" { if ($cursor -lt ($visible.Count - 1)) { $cursor++ } }
+                    "PageUp" { $cursor = [Math]::Max(0, $cursor - $pageSize) }
+                    "PageDown" { $cursor = [Math]::Min([Math]::Max(0, $visible.Count - 1), $cursor + $pageSize) }
+                    "Home" { $cursor = 0 }
+                    "End" { $cursor = [Math]::Max(0, $visible.Count - 1) }
                     "Spacebar" {
-                        $id = $choices[$cursor].Id
-                        if ($selected.Contains($id)) { [void]$selected.Remove($id) } else { [void]$selected.Add($id) }
+                        if ($visible.Count -gt 0) {
+                            $id = $visible[$cursor].Id
+                            if ($selected.Contains($id)) { [void]$selected.Remove($id) } else { [void]$selected.Add($id) }
+                        }
                     }
                     "C" { $selected.Clear() }
                     "Enter" {
@@ -109,29 +116,45 @@ public final class CheckboxMenu {
         if (state == null || state.isBlank()) throw new UnsupportedOperationException("No TTY");
         runTerminalCommand("stty -icanon -echo min 1 time 0 < /dev/tty");
         Set<String> selected = new LinkedHashSet<>(defaults);
+        String query = "";
         int cursor = 0;
         try {
             while (true) {
-                draw(title, choices, selected, cursor);
+                List<Choice> visible = filterChoices(choices, query);
+                cursor = visible.isEmpty() ? 0 : Math.min(cursor, visible.size() - 1);
+                draw(title, visible, selected, cursor, query, choices.size());
                 int key = System.in.read();
                 if (key < 0) return Set.copyOf(selected);
                 if (key == 27) {
                     int next = readAvailableByte();
                     if (next == '[') {
                         int direction = readAvailableByte();
-                        int columns = columns(terminalWidth());
-                        cursor = switch (direction) {
-                            case 'A' -> Math.max(0, cursor - columns);
-                            case 'B' -> Math.min(choices.size() - 1, cursor + columns);
-                            case 'C' -> Math.min(choices.size() - 1, cursor + 1);
-                            case 'D' -> Math.max(0, cursor - 1);
-                            default -> cursor;
-                        };
+                        if (direction == '5' || direction == '6') {
+                            readAvailableByte();
+                            int step = direction == '5' ? -PAGE_SIZE : PAGE_SIZE;
+                            cursor = visible.isEmpty() ? 0 : Math.max(0, Math.min(visible.size() - 1, cursor + step));
+                        } else {
+                            cursor = switch (direction) {
+                                case 'A' -> Math.max(0, cursor - 1);
+                                case 'B' -> Math.min(Math.max(0, visible.size() - 1), cursor + 1);
+                                case 'H' -> 0;
+                                case 'F' -> Math.max(0, visible.size() - 1);
+                                default -> cursor;
+                            };
+                        }
                     }
                 } else if (key == ' ') {
-                    toggle(selected, choices.get(cursor).id());
+                    if (!visible.isEmpty()) toggle(selected, visible.get(cursor).id());
                 } else if (key == 'c' || key == 'C') {
                     selected.clear();
+                } else if (key == '/') {
+                    query = promptSearch(query);
+                    cursor = 0;
+                } else if (key == 'n' || key == 'N') {
+                    cursor = visible.isEmpty() ? 0 : Math.min(visible.size() - 1,
+                            ((cursor / PAGE_SIZE) + 1) * PAGE_SIZE);
+                } else if (key == 'p' || key == 'P') {
+                    cursor = Math.max(0, ((cursor / PAGE_SIZE) - 1) * PAGE_SIZE);
                 } else if (key == 10 || key == 13) {
                     System.out.print("\n");
                     return Set.copyOf(selected);
@@ -181,71 +204,102 @@ public final class CheckboxMenu {
     private Set<String> selectWithNumberedInput(String title, List<Choice> choices, Set<String> defaults)
             throws IOException {
         Set<String> selected = new LinkedHashSet<>(defaults);
+        String query = "";
+        int page = 0;
         while (true) {
+            List<Choice> visible = filterChoices(choices, query);
+            int pages = Math.max(1, (visible.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+            page = Math.max(0, Math.min(page, pages - 1));
+            int start = page * PAGE_SIZE;
+            int end = Math.min(visible.size(), start + PAGE_SIZE);
             console.println("");
             console.println(title);
-            int width = terminalWidth();
-            int columns = columns(width);
-            int rows = (choices.size() + columns - 1) / columns;
-            int cellWidth = Math.max(22, (width - 4) / columns);
-            for (int row = 0; row < rows; row++) {
-                StringBuilder line = new StringBuilder();
-                for (int column = 0; column < columns; column++) {
-                    int index = row * columns + column;
-                    if (index >= choices.size()) continue;
-                    Choice choice = choices.get(index);
-                    String mark = selected.contains(choice.id()) ? "x" : " ";
-                    String cell = "[" + mark + "] " + (index + 1) + ". " + title(choice)
-                            + " (" + choice.id() + ")";
-                    if (cell.length() > cellWidth) cell = cell.substring(0, cellWidth - 1) + "…";
-                    line.append(String.format("%-" + cellWidth + "s", cell));
-                }
-                console.println(line.toString());
+            console.println("Exibindo " + (visible.isEmpty() ? 0 : start + 1) + "-" + end
+                    + " de " + visible.size() + " | Seleccionados: " + selected.size()
+                    + (query.isBlank() ? "" : " | Pesquisa: " + query));
+            for (int index = start; index < end; index++) {
+                Choice choice = visible.get(index);
+                String mark = selected.contains(choice.id()) ? "x" : " ";
+                console.println("[" + mark + "] " + (index + 1) + ". " + title(choice) + " (" + choice.id() + ")");
             }
             console.print(messages.get("menu.multiselect.legacy") + " ");
             String answer = console.readLine();
             if (answer == null || answer.isBlank()) return Set.copyOf(selected);
             if (answer.strip().equalsIgnoreCase("none")) return Set.of();
+            if (answer.strip().equalsIgnoreCase("n") || answer.strip().equalsIgnoreCase("next")) {
+                page = Math.min(pages - 1, page + 1);
+                continue;
+            }
+            if (answer.strip().equalsIgnoreCase("p") || answer.strip().equalsIgnoreCase("previous")) {
+                page = Math.max(0, page - 1);
+                continue;
+            }
+            if (answer.startsWith("/")) {
+                query = answer.substring(1).strip();
+                page = 0;
+                continue;
+            }
             try {
-                LinkedHashSet<String> next = new LinkedHashSet<>();
                 for (String token : answer.split("[,;\\s]+")) {
                     if (token.isBlank()) continue;
                     int number = Integer.parseInt(token);
-                    if (number < 1 || number > choices.size()) throw new NumberFormatException();
-                    next.add(choices.get(number - 1).id());
+                    if (number < 1 || number > visible.size()) throw new NumberFormatException();
+                    toggle(selected, visible.get(number - 1).id());
                 }
-                return Set.copyOf(next);
             } catch (NumberFormatException invalid) {
                 console.println(messages.get("menu.invalid"));
             }
         }
     }
 
-    private void draw(String title, List<Choice> choices, Set<String> selected, int cursor) {
-        int width = terminalWidth();
-        int columns = columns(width);
-        int rows = (choices.size() + columns - 1) / columns;
-        int cellWidth = Math.max(22, (width - 4) / columns);
+    List<Choice> filterChoices(List<Choice> choices, String query) {
+        if (query == null || query.isBlank()) return List.copyOf(choices);
+        String term = query.strip().toLowerCase(java.util.Locale.ROOT);
+        return choices.stream().filter(choice -> title(choice).toLowerCase(java.util.Locale.ROOT).contains(term)
+                || description(choice).toLowerCase(java.util.Locale.ROOT).contains(term)
+                || choice.id().toLowerCase(java.util.Locale.ROOT).contains(term)).toList();
+    }
+
+    private void draw(String title, List<Choice> choices, Set<String> selected, int cursor,
+                      String query, int totalChoices) {
+        int start = (cursor / PAGE_SIZE) * PAGE_SIZE;
+        int end = Math.min(choices.size(), start + PAGE_SIZE);
         StringBuilder screen = new StringBuilder("\u001b[H\u001b[2J");
         screen.append(title).append('\n');
-        for (int row = 0; row < rows; row++) {
-            for (int column = 0; column < columns; column++) {
-                int index = row * columns + column;
-                if (index >= choices.size()) continue;
-                Choice choice = choices.get(index);
-                String mark = selected.contains(choice.id()) ? "x" : " ";
-                String focus = index == cursor ? ">" : " ";
-                String cell = focus + " [" + mark + "] " + (index + 1) + ". "
-                        + title(choice) + " (" + choice.id() + ")";
-                if (cell.length() > cellWidth) cell = cell.substring(0, cellWidth - 1) + "…";
-                screen.append(String.format("%-" + cellWidth + "s", cell));
-            }
-            screen.append('\n');
+        screen.append("Exibindo ").append(choices.isEmpty() ? 0 : start + 1).append('-')
+                .append(end).append(" de ").append(choices.size())
+                .append(" | Seleccionados: ").append(selected.size())
+                .append(" | Total: ").append(totalChoices);
+        if (!query.isBlank()) screen.append(" | Pesquisa: ").append(query);
+        screen.append('\n');
+        for (int index = start; index < end; index++) {
+            Choice choice = choices.get(index);
+            String mark = selected.contains(choice.id()) ? "x" : " ";
+            String focus = index == cursor ? ">" : " ";
+            screen.append(focus).append(" [").append(mark).append("] ")
+                    .append(index + 1).append(". ").append(title(choice)).append(" (")
+                    .append(choice.id()).append(")\n");
         }
-        screen.append('\n').append(description(choices.get(cursor))).append('\n');
+        if (choices.isEmpty()) screen.append("Sem resultados para esta pesquisa.\n");
+        for (int line = end - start; line < PAGE_SIZE; line++) screen.append('\n');
+        if (!choices.isEmpty()) screen.append(description(choices.get(cursor))).append('\n');
         screen.append(messages.get("menu.multiselect.hint")).append('\n');
         System.out.print(screen);
         System.out.flush();
+    }
+
+    private String promptSearch(String current) throws IOException, InterruptedException {
+        runTerminalCommand("stty icanon echo < /dev/tty");
+        try {
+            System.out.print("\n" + messages.get("menu.multiselect.search") + " [" + current + "]: ");
+            System.out.flush();
+            java.io.ByteArrayOutputStream input = new java.io.ByteArrayOutputStream();
+            int value;
+            while ((value = System.in.read()) >= 0 && value != 10 && value != 13) input.write(value);
+            return input.toString(StandardCharsets.UTF_8).strip();
+        } finally {
+            runTerminalCommand("stty -icanon -echo min 1 time 0 < /dev/tty");
+        }
     }
 
     private int readAvailableByte() throws IOException {
