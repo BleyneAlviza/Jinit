@@ -20,8 +20,15 @@ import java.util.concurrent.TimeUnit;
 public final class CheckboxMenu {
     private static final int PAGE_SIZE = 12;
     private static final String WINDOWS_SCRIPT = """
-            param([string]$OptionsPath, [string]$ResultPath, [string]$Title, [string]$Hint)
+            param([string]$OptionsPath, [string]$ResultPath, [string]$Title, [string]$Hint, [string]$NoResults, [string]$SearchPrompt)
             $ErrorActionPreference = "Stop"
+            function Fit-Line([string]$Text, [int]$MaxWidth) {
+                if ($null -eq $Text) { return "" }
+                if ($Text.Length -le $MaxWidth) { return $Text }
+                if ($MaxWidth -lt 2) { return $Text.Substring(0, [Math]::Max(0, $MaxWidth)) }
+                return $Text.Substring(0, $MaxWidth - 1) + "…"
+            }
+            $lineWidth = [Math]::Max(32, [Console]::WindowWidth - 2)
             $choices = @(
                 Get-Content -LiteralPath $OptionsPath | ForEach-Object {
                     $parts = $_ -split "\\|"
@@ -48,21 +55,21 @@ public final class CheckboxMenu {
                 $start = [int]([Math]::Floor($cursor / [double]$pageSize) * $pageSize)
                 $end = [Math]::Min($start + $pageSize, $visible.Count)
                 Clear-Host
-                Write-Host $Title
-                Write-Host ("Showing {0}-{1} of {2} | Selected: {3} | Search: {4}" -f $(if ($visible.Count -eq 0) { 0 } else { $start + 1 }), $end, $visible.Count, $selected.Count, $query)
+                Write-Host (Fit-Line $Title $lineWidth)
+                Write-Host (Fit-Line ("Showing {0}-{1} of {2} | Selected: {3} | Search: {4}" -f $(if ($visible.Count -eq 0) { 0 } else { $start + 1 }), $end, $visible.Count, $selected.Count, $query) $lineWidth)
                 for ($index = $start; $index -lt $end; $index++) {
                     $item = $visible[$index]
                     $mark = if ($selected.Contains($item.Id)) { "x" } else { " " }
                     $focus = if ($index -eq $cursor) { ">" } else { " " }
-                    Write-Host ("{0} [{1}] {2}. {3} ({4})" -f $focus, $mark, ($index + 1), $item.Title, $item.Id)
+                    Write-Host (Fit-Line ("{0} [{1}] {2}. {3} ({4})" -f $focus, $mark, ($index + 1), $item.Title, $item.Id) $lineWidth)
                 }
                 for ($line = $end; $line -lt ($start + $pageSize); $line++) { Write-Host "" }
-                if ($visible.Count -gt 0) { Write-Host ""; Write-Host $visible[$cursor].Description }
-                else { Write-Host "No results match this search." }
+                if ($visible.Count -gt 0) { Write-Host ""; Write-Host (Fit-Line $visible[$cursor].Description $lineWidth) }
+                else { Write-Host (Fit-Line $NoResults $lineWidth) }
                 Write-Host ""
-                Write-Host $Hint
+                Write-Host (Fit-Line $Hint $lineWidth)
                 $key = [Console]::ReadKey($true)
-                if ($key.Character -eq '/') { $query = Read-Host "Search (blank clears)"; $cursor = 0; continue }
+                if ($key.Character -eq '/') { $query = Read-Host $SearchPrompt; $cursor = 0; continue }
                 switch ($key.Key) {
                     "UpArrow" { if ($cursor -gt 0) { $cursor-- } }
                     "DownArrow" { if ($cursor -lt ($visible.Count - 1)) { $cursor++ } }
@@ -96,7 +103,7 @@ public final class CheckboxMenu {
     public Set<String> select(String title, List<Choice> choices, Set<String> defaults) throws IOException {
         if (choices == null || choices.isEmpty()) return Set.of();
         Set<String> selected = defaults == null ? Set.of() : new LinkedHashSet<>(defaults);
-        if (console.isInteractiveTerminal() && !"true".equalsIgnoreCase(System.getenv("CI"))) {
+        if (console.isInteractiveTerminal() && supportsAnsiTerminal() && !"true".equalsIgnoreCase(System.getenv("CI"))) {
             try {
                 if (isWindows()) return selectWithWindowsKeys(title, choices, selected);
                 return selectWithPosixKeys(title, choices, selected);
@@ -185,7 +192,8 @@ public final class CheckboxMenu {
             Files.writeString(script, WINDOWS_SCRIPT, StandardCharsets.UTF_8);
             Process process = new ProcessBuilder("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
                     "-File", script.toString(), options.toString(), result.toString(), title,
-                    messages.get("menu.multiselect.hint")).inheritIO().start();
+                    messages.get("menu.multiselect.hint"), messages.get("menu.multiselect.noResults"),
+                    messages.get("menu.multiselect.search")).inheritIO().start();
             if (!process.waitFor(10, TimeUnit.MINUTES)) {
                 process.destroyForcibly();
                 throw new IOException("Interactive selection timed out");
@@ -264,28 +272,34 @@ public final class CheckboxMenu {
                       String query, int totalChoices) {
         int start = (cursor / PAGE_SIZE) * PAGE_SIZE;
         int end = Math.min(choices.size(), start + PAGE_SIZE);
-        StringBuilder screen = new StringBuilder("\u001b[H\u001b[2J");
-        screen.append(title).append('\n');
-        screen.append("Exibindo ").append(choices.isEmpty() ? 0 : start + 1).append('-')
-                .append(end).append(" de ").append(choices.size())
-                .append(" | Seleccionados: ").append(selected.size())
-                .append(" | Total: ").append(totalChoices);
-        if (!query.isBlank()) screen.append(" | Pesquisa: ").append(query);
-        screen.append('\n');
+        int width = Math.max(32, terminalWidth() - 2);
+        StringBuilder screen = new StringBuilder("\\u001b[H\\u001b[2J");
+        screen.append(fitLine(title, width)).append('\\n');
+        String status = "Exibindo " + (choices.isEmpty() ? 0 : start + 1) + "-" + end
+                + " de " + choices.size() + " | Seleccionados: " + selected.size()
+                + " | Total: " + totalChoices + (query.isBlank() ? "" : " | Pesquisa: " + query);
+        screen.append(fitLine(status, width)).append('\\n');
         for (int index = start; index < end; index++) {
             Choice choice = choices.get(index);
             String mark = selected.contains(choice.id()) ? "x" : " ";
             String focus = index == cursor ? ">" : " ";
-            screen.append(focus).append(" [").append(mark).append("] ")
-                    .append(index + 1).append(". ").append(title(choice)).append(" (")
-                    .append(choice.id()).append(")\n");
+            String row = focus + " [" + mark + "] " + (index + 1) + ". " + title(choice)
+                    + " (" + choice.id() + ")";
+            screen.append(fitLine(row, width)).append('\\n');
         }
-        if (choices.isEmpty()) screen.append("Sem resultados para esta pesquisa.\n");
-        for (int line = end - start; line < PAGE_SIZE; line++) screen.append('\n');
-        if (!choices.isEmpty()) screen.append(description(choices.get(cursor))).append('\n');
-        screen.append(messages.get("menu.multiselect.hint")).append('\n');
+        if (choices.isEmpty()) screen.append(fitLine(messages.get("menu.multiselect.noResults"), width)).append('\\n');
+        for (int line = end - start; line < PAGE_SIZE; line++) screen.append('\\n');
+        if (!choices.isEmpty()) screen.append(fitLine(description(choices.get(cursor)), width)).append('\\n');
+        screen.append(fitLine(messages.get("menu.multiselect.hint"), width)).append('\\n');
         System.out.print(screen);
         System.out.flush();
+    }
+
+    private static String fitLine(String value, int width) {
+        if (value == null || width <= 0) return "";
+        if (value.codePointCount(0, value.length()) <= width) return value;
+        int end = value.offsetByCodePoints(0, Math.max(0, width - 1));
+        return value.substring(0, end) + "…";
     }
 
     private String promptSearch(String current) throws IOException, InterruptedException {
@@ -315,6 +329,12 @@ public final class CheckboxMenu {
 
     private static void toggle(Set<String> selected, String id) {
         if (!selected.remove(id)) selected.add(id);
+    }
+
+    private static boolean supportsAnsiTerminal() {
+        if (isWindows()) return true;
+        String term = System.getenv("TERM");
+        return term != null && !term.isBlank() && !"dumb".equalsIgnoreCase(term);
     }
 
     private int terminalWidth() {

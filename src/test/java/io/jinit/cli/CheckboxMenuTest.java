@@ -67,4 +67,19 @@ class CheckboxMenuTest {
         assertEquals(Set.of("payments", "webhooks"), chosen);
         assertTrue(output.toString(StandardCharsets.UTF_8).contains("[ ]"));
     }
+    @Test
+    void searchWithNoResultsKeepsEarlierSelections() throws Exception {
+        List<Choice> choices = List.of(
+                new Choice("module-1", "literal:Module 1", "menu.multiselect.packageDescription"),
+                new Choice("module-2", "literal:Module 2", "menu.multiselect.packageDescription"),
+                new Choice("module-3", "literal:Module 3", "menu.multiselect.packageDescription"));
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        Console console = new Console(new ByteArrayInputStream(
+                "2\\n/no-match\\n/\\n\\n".getBytes(StandardCharsets.UTF_8)),
+                new PrintStream(output, true, StandardCharsets.UTF_8));
+        CheckboxMenu menu = new CheckboxMenu(console, new Messages(Language.EN));
+        Set<String> selected = menu.select("Modules", choices, Set.of());
+        assertEquals(Set.of("module-2"), selected);
+        assertTrue(output.toString(StandardCharsets.UTF_8).contains("No results match this search."));
+    }
 }

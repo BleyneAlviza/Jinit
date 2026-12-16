@@ -1,6 +1,7 @@
 package io.jinit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -33,5 +34,15 @@ class ProjectConfigBuilderTest {
                 "--access-token-ttl", "Access token TTL", "15m");
 
         assertEquals(Duration.ofMinutes(15), result);
+    }
+    @Test
+    void dataJpaRequiresAConfiguredDatabaseInNonInteractiveMode() {
+        ProjectConfigBuilder builder = new ProjectConfigBuilder(new Messages(Language.EN));
+        var config = builder.configFromOptions(Map.of(
+                "--db", "none",
+                "--authentication", "none",
+                "--security-profile", "development",
+                "--packages", "data-jpa"), "21", "4.2.0");
+        assertThrows(IllegalArgumentException.class, () -> builder.validate(config));
     }
 }
