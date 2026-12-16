@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -175,10 +176,10 @@ final class ProjectConfigBuilder {
                     ? parseBoolean(options.get("--public-registration"), "--public-registration")
                     : menu.yesNo(msg.get("prompt.publicRegistration"), false);
             if (profile.isCustom()) {
-                accessTokenTtl = parseDuration(ask(scanner, options, "--access-token-ttl",
-                        msg.get("prompt.accessTtl"), "15m"), "--access-token-ttl");
-                refreshTokenTtl = parseDuration(ask(scanner, options, "--refresh-token-ttl",
-                        msg.get("prompt.refreshTtl"), "7d"), "--refresh-token-ttl");
+                accessTokenTtl = askDuration(scanner, options, "--access-token-ttl",
+                        msg.get("prompt.accessTtl"), "15m");
+                refreshTokenTtl = askDuration(scanner, options, "--refresh-token-ttl",
+                        msg.get("prompt.refreshTtl"), "7d");
             } else {
                 if (options.containsKey("--access-token-ttl")) accessTokenTtl = parseDuration(options.get("--access-token-ttl"), "--access-token-ttl");
                 if (options.containsKey("--refresh-token-ttl")) refreshTokenTtl = parseDuration(options.get("--refresh-token-ttl"), "--refresh-token-ttl");
@@ -203,10 +204,10 @@ final class ProjectConfigBuilder {
             if (rateLimit) {
                 maxRequests = parsePositiveInt(ask(scanner, options, "--rate-limit-max",
                         msg.get("prompt.rateMax"), Long.toString(defaults.maxRequests())), "--rate-limit-max");
-                window = parseDuration(ask(scanner, options, "--rate-limit-window",
-                        msg.get("prompt.rateWindow"), defaults.window().toString()), "--rate-limit-window");
-                banDuration = parseDuration(ask(scanner, options, "--rate-limit-ban-duration",
-                        msg.get("prompt.rateBan"), defaults.banDuration().toString()), "--rate-limit-ban-duration");
+                window = askDuration(scanner, options, "--rate-limit-window",
+                        msg.get("prompt.rateWindow"), defaults.window().toString());
+                banDuration = askDuration(scanner, options, "--rate-limit-ban-duration",
+                        msg.get("prompt.rateBan"), defaults.banDuration().toString());
                 failOpen = options.containsKey("--rate-limit-fail-mode")
                         ? parseFailOpen(options.get("--rate-limit-fail-mode"))
                         : !menu.yesNo(msg.get("prompt.failClosed"), !profile.failClosedRequired());
@@ -267,10 +268,32 @@ final class ProjectConfigBuilder {
                 }
             }
             List<ProjectModuleCatalog.Choice> packageChoices =
-                    ProjectModuleCatalog.packageChoices(versionDependencies);
+                    ProjectModuleCatalog.packageChoices(versionDependencies,
+                            managedDependencies(database, profile, rateLimit, authentication, selectedModules));
             selectedPackages = packageChoices.isEmpty() ? Set.of()
                     : new CheckboxMenu(Console.system(), msg).select(
                             msg.get("prompt.packages"), packageChoices, Set.of());
+        }
+
+        if ((selectedPackages.contains("data-jpa") || authentication == AuthenticationOption.JWT
+                || ProjectModuleCatalog.requiresDatabase(selectedModules)) && database.id().equals("none")) {
+            List<Menu.Option<DatabaseOption>> jpaDatabaseChoices = new ArrayList<>();
+            int number = 1;
+            for (DatabaseOption option : DatabaseOption.available()) {
+                if (!option.id().equals("none")) {
+                    jpaDatabaseChoices.add(new Menu.Option<>(number++, msg.get(option.titleKey()),
+                            msg.get(option.descriptionKey()), option));
+                }
+            }
+            int h2Default = jpaDatabaseChoices.stream().filter(option -> option.value().id().equals("h2"))
+                    .mapToInt(Menu.Option::number).findFirst().orElse(1);
+            database = menu.select(msg.get("prompt.jpaDatabaseRequired"), jpaDatabaseChoices, h2Default);
+            if (!docker && List.of("postgres", "mysql").contains(database.id())) {
+                boolean mysql = database.id().equals("mysql");
+                String promptKey = mysql ? "prompt.mysql.external" : "prompt.postgres.external";
+                String errorKey = mysql ? "error.mysqlNeedsDockerOrExternal" : "error.postgresNeedsDockerOrExternal";
+                if (!menu.yesNo(msg.get(promptKey), false)) throw new IllegalStateException(msg.get(errorKey));
+            }
         }
 
         String output = ask(scanner, options, "--output", msg.get("prompt.output"), ".");
@@ -290,6 +313,23 @@ final class ProjectConfigBuilder {
                 rateLimit, maxRequests, window, banDuration, failOpen, bcryptStrength, Path.of(output), docker,
                 authentication.id(), passwordEncoder, loginIdentifier, publicRegistration,
                 accessTokenTtl, refreshTokenTtl, true, bootVersion, projectLanguage, selectedModules, selectedComponents, selectedPackages);
+    }
+
+    private Set<String> managedDependencies(DatabaseOption database, SecurityProfile profile,
+                                              boolean rateLimit, AuthenticationOption authentication,
+                                              Set<String> selectedModules) {
+        Set<String> included = new LinkedHashSet<>(List.of(
+                "web", "validation", "security", "actuator", "oauth2-resource-server"));
+        switch (database.id()) {
+            case "postgres" -> included.addAll(List.of("data-jpa", "postgresql"));
+            case "mysql" -> included.addAll(List.of("data-jpa", "mysql"));
+            case "h2" -> included.addAll(List.of("data-jpa", "h2"));
+            default -> { }
+        }
+        if (authentication == AuthenticationOption.JWT) included.add("data-jpa");
+        if (rateLimit && profile.rateLimitStorage().equals("redis")) included.add("data-redis");
+        included.addAll(ProjectModuleCatalog.dependencies(selectedModules));
+        return Set.copyOf(included);
     }
 
     private ArchitectureOption architectureFromOption(String value) {
@@ -348,6 +388,18 @@ final class ProjectConfigBuilder {
     ProfileDefaults profileDefaults(String profile) {
         SecurityProfile selected = SecurityProfile.fromId(profile);
         return new ProfileDefaults(selected.maxRequests(), selected.window(), selected.banDuration());
+    }
+
+    Duration askDuration(Scanner scanner, Map<String, String> options, String flag, String label, String fallback) {
+        if (options.containsKey(flag)) return parseDuration(options.get(flag), flag);
+        while (true) {
+            String value = ask(scanner, options, flag, label, fallback);
+            try {
+                return parseDuration(value, flag);
+            } catch (IllegalArgumentException invalid) {
+                System.out.println(invalid.getMessage());
+            }
+        }
     }
 
     private String ask(Scanner scanner, Map<String, String> options, String flag, String label, String fallback) {
@@ -493,6 +545,9 @@ final class ProjectConfigBuilder {
         }
         ProjectModuleCatalog.validate(c.selectedModules(), c.selectedComponents());
         ProjectModuleCatalog.validatePackages(c.selectedPackages());
+        if (c.selectedPackages().contains("data-jpa") && c.database().equals("none")) {
+            throw new IllegalArgumentException(msg.get("error.packageRequiresDatabase"));
+        }
         if (c.selectedModules().contains("mfa-totp") && !c.authenticationEnabled()) {
             throw new IllegalArgumentException(msg.get("error.moduleRequiresAuthentication"));
         }

@@ -44,4 +44,15 @@ class ProjectModuleCatalogTest {
         assertFalse(ProjectModuleCatalog.requiresDatabase(Set.of("audit")));
         assertTrue(ProjectModuleCatalog.dependencies(Set.of("audit")).isEmpty());
     }
+    @Test
+    void springJpaIsShownOnlyWhenTheSelectedConfigurationDoesNotAlreadyIncludeIt() {
+        Set<String> available = Set.of("web", "data-jpa", "postgresql", "h2", "lombok", "mapstruct");
+        Set<String> withoutDatabase = ProjectModuleCatalog.packageChoices(available, Set.of("web"))
+                .stream().map(ProjectModuleCatalog.Choice::id).collect(java.util.stream.Collectors.toSet());
+        assertEquals(Set.of("data-jpa", "lombok", "mapstruct"), withoutDatabase);
+
+        Set<String> withPostgres = ProjectModuleCatalog.packageChoices(available, Set.of("web", "data-jpa", "postgresql"))
+                .stream().map(ProjectModuleCatalog.Choice::id).collect(java.util.stream.Collectors.toSet());
+        assertEquals(Set.of("lombok", "mapstruct"), withPostgres);
+    }
 }

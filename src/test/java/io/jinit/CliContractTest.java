@@ -43,6 +43,10 @@ class CliContractTest {
         assertEquals(0, help.code(), help.output());
         assertTrue(help.output().contains("jinit"), help.output());
         assertTrue(help.output().contains("doctor"), help.output());
+
+        Run legacyHelp = run("-help");
+        assertEquals(0, legacyHelp.code(), legacyHelp.output());
+        assertTrue(legacyHelp.output().contains("doctor"), legacyHelp.output());
     }
 
     @Test

@@ -1,6 +1,6 @@
 # jinit — Modular and secure Spring Boot project initializer
 
-**Development version: 1.0.0-SNAPSHOT.** JInit uses Spring Initializr for project creation and adds architecture choices, selectable building blocks, functional modules, optional dependencies, a security baseline, developer tooling and cross-platform distribution.
+**Development version: 1.1.0-SNAPSHOT.** JInit uses Spring Initializr for project creation and adds architecture choices, selectable building blocks, functional modules, optional dependencies, a security baseline, developer tooling and cross-platform distribution.
 
 **Secure by default. Configurable by design. Understandable in Portuguese or English.**
 
@@ -12,7 +12,7 @@
 | Architecture | Layered, Hexagonal, Clean and Modular (packages in a single Maven module; not JPMS) |
 | Structure | Independent selection of Controller, Service, Repository, Entity, DTO, Mapper, Exception and Configuration |
 | Modules | Payments, Webhooks, Idempotency, Notifications, Audit, Secure Uploads, MFA TOTP, WebAuthn, SSRF Protection, Password Breach Check, Field Encryption, Observability, Account Recovery, Resource Ownership and Supply Chain Security |
-| Additional packages | Select other dependencies advertised by Spring Initializr for the selected Spring Boot version |
+| Additional packages | Search the Spring Initializr catalogue by ID/name for the selected Boot version without repeating dependencies already included |
 | Security | Development, Standard, Strict and Custom profiles, JWT authentication, refresh rotation, rate limiting and mandatory security controls |
 | Databases | PostgreSQL, MySQL, H2 or none |
 | Infrastructure | Docker Compose, Dockerfile, .dockerignore, .env.example and Docker-aware configuration |

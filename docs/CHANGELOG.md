@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0-SNAPSHOT — em desenvolvimento (2026-12-16)
+
+- Menus multi-selecção com paginação em páginas de 12 itens, pesquisa por nome/descrição/ID e selecção preservada entre páginas.
+- Renderização de ecrã único em terminais ANSI, fallback numerado sem TTY e limites de largura para evitar quebras de linha.
+- Catálogo de dependências específico da versão Spring Boot escolhida; dependências já incluídas pela configuração deixam de aparecer repetidas.
+- JPA fica seleccionável quando ainda não existe persistência; a escolha exige PostgreSQL, MySQL ou H2.
+- Testes de regressão para paginação, pesquisa, preservação da selecção e pré-condições da dependência JPA.
+- Correcção do volume temporário do scan passivo OWASP ZAP na CI; a nova execução ainda tem de confirmar o resultado.
+- Normaliza o Maven Wrapper dos projectos gerados para uma distribuição estável 3.10.3 alojada no Maven Central e rejeita ficheiros de propriedades ambíguos ou através de links simbólicos.
+- Continua em Snapshot: não cria tag nem GitHub Release nesta fase.
+
+
 ## Hardening adicional de produção — 2026-12-13
 
 Branch separada: `fix/1.0.0-production-hardening-20261213` (base `feat/1.0.0`). Não constitui release nem altera `main`.

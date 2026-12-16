@@ -12,6 +12,7 @@ import io.jinit.infrastructure.initializr.InitializrMetadataService;
 import io.jinit.validation.JavaPackageValidator;
 import io.jinit.validation.ProjectValidator;
 import io.jinit.validation.SecurityConfigValidator;
+import io.jinit.toolchain.MavenWrapperNormalizer;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -83,6 +84,7 @@ final class CreateCommand {
             System.out.println("[2/4] " + msg.get("step.2"));
             InitializrClient.extractSafely(archive, staging);
             ProjectValidator.validateInitializrArchive(staging);
+            MavenWrapperNormalizer.normalize(staging);
             makeExecutable(staging.resolve("mvnw"));
             System.out.println("[3/4] " + msg.get("step.3"));
             applySecureBaseline(config, staging, dependencies);

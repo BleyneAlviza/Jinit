@@ -53,13 +53,19 @@ public final class ProjectModuleCatalog {
 
     /** Returns optional Spring Initializr packages advertised by the current metadata catalogue. */
     public static List<Choice> packageChoices(Set<String> available) {
-        Set<String> generatedElsewhere = Set.of(
+        return packageChoices(available, Set.of(
                 "web", "validation", "security", "actuator", "oauth2-resource-server",
-                "data-jpa", "postgresql", "mysql", "h2");
+                "data-jpa", "postgresql", "mysql", "h2"));
+    }
+
+    public static List<Choice> packageChoices(Set<String> available, Set<String> alreadyIncluded) {
+        Set<String> managed = new LinkedHashSet<>();
+        if (alreadyIncluded != null) managed.addAll(alreadyIncluded);
+        managed.addAll(Set.of("postgresql", "mysql", "h2"));
         if (available == null) return List.of();
         return available.stream()
                 .filter(id -> id != null && id.matches("[a-z][a-z0-9-]{0,63}"))
-                .filter(id -> !generatedElsewhere.contains(id))
+                .filter(id -> !managed.contains(id))
                 .sorted()
                 .map(id -> new Choice(id, "literal:" + id, "menu.multiselect.packageDescription"))
                 .toList();
