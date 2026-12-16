@@ -20,6 +20,7 @@ A versão 1.1.0 está em desenvolvimento. Não existe tag nem GitHub Release 1.1
 - Limita as linhas à largura útil do terminal e usa fallback numerado quando não há TTY/ANSI.
 - Obtém dependências adicionais do catálogo oficial do Spring Initializr para a versão Spring Boot escolhida.
 - Não lista dependências já incluídas por base de dados, autenticação ou módulos. Quando `data-jpa` não está incluída, pode ser pesquisada/seleccionada; a escolha obriga a configurar PostgreSQL, MySQL ou H2.
+- Normaliza o Maven Wrapper dos projectos gerados para Apache Maven 3.10.3 através do Maven Central, com validação de caminhos e propriedades.
 - Acrescenta testes de regressão e corrige as permissões do volume temporário usado pelo ZAP.
 
 ## Gates antes da release
@@ -32,7 +33,7 @@ A versão 1.1.0 está em desenvolvimento. Não existe tag nem GitHub Release 1.1
 
 ## Limitações conhecidas
 
-- A nova branch ainda precisa da execução completa da CI após o commit.
+- A nova branch ainda precisa da execução completa da CI após os últimos commits. A primeira execução 1.1 passou 181 testes JUnit (0 falhas, 0 erros, 1 ignorado), mas o projecto de integração falhou ao descarregar o Maven 3.10.2 durante `./mvnw verify`; a etapa ZAP não arrancou por depender desse passo.
 - O scan ZAP é passivo e não substitui um pentest independente.
 - Alguns módulos continuam a ser scaffolds/contratos, conforme `docs/SECURITY-SCOPE.md` e `docs/OWASP-COVERAGE.md`.
 - A validação automatizada não substitui os testes manuais em terminais reais.

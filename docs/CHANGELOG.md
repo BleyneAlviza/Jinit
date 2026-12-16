@@ -8,6 +8,7 @@
 - JPA fica seleccionável quando ainda não existe persistência; a escolha exige PostgreSQL, MySQL ou H2.
 - Testes de regressão para paginação, pesquisa, preservação da selecção e pré-condições da dependência JPA.
 - Correcção do volume temporário do scan passivo OWASP ZAP na CI; a nova execução ainda tem de confirmar o resultado.
+- Normaliza o Maven Wrapper dos projectos gerados para uma distribuição estável 3.10.3 alojada no Maven Central e rejeita ficheiros de propriedades ambíguos ou através de links simbólicos.
 - Continua em Snapshot: não cria tag nem GitHub Release nesta fase.
 
 
