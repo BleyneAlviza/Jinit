@@ -77,6 +77,8 @@ class AuthenticationGeneratorTest {
         assertTrue(handler.contains("@Order(Ordered.HIGHEST_PRECEDENCE)"), handler);
         String authorization = Files.readString(temp.resolve("src/test/java/ao/demo/api/modules/auth/web/AuthApiAuthorizationTest.java"));
         assertTrue(authorization.contains("duplicateRegistrationIsRejectedWithConflict"), authorization);
+        assertTrue(authorization.contains("loginEndpointEnforcesItsDedicatedPerIpRateLimit"), authorization);
+        assertTrue(authorization.contains("status().isTooManyRequests()"), authorization);
         String jwtNegative = Files.readString(temp.resolve("src/test/java/ao/demo/api/config/security/JwtNegativeCasesTest.java"));
         assertTrue(jwtNegative.contains("unknownKidAndWrongSignatureAreRejected"), jwtNegative);
         assertTrue(jwtNegative.contains("expiredWrongIssuerAndWrongAudienceAreRejected"), jwtNegative);

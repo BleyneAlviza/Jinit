@@ -85,9 +85,23 @@ class GenerationTest {
         String filter = JInit.inMemoryRateLimitFilter(config.packageName());
         assertTrue(filter.contains("ConcurrentHashMap"));
         assertTrue(filter.contains("not distributed"));
+        assertTrue(filter.contains("state.bannedUntil - now"), filter);
+        assertTrue(filter.contains("LOGIN_MAX_REQUESTS = 10"), filter);
+        assertTrue(filter.contains("LOGIN_WINDOW = Duration.ofMinutes(5)"), filter);
+        assertTrue(filter.contains("LOGIN_BAN_DURATION = Duration.ofMinutes(15)"), filter);
         assertFalse(JInit.dependenciesFor(config).contains("data-redis"));
         assertEquals("InMemoryRateLimitFilter", JInit.manifest(config, JInit.dependenciesFor(config)).contains("\"rateLimitStorage\": \"memory\"")
                 ? "InMemoryRateLimitFilter" : "other");
+    }
+
+    @Test
+    void redisRateLimitUsesRouteSpecificLoginBudgetAndRemainingBanTtl() {
+        String filter = RateLimitTemplates.rateLimitFilter("ao.example");
+        assertTrue(filter.contains("LOGIN_MAX_REQUESTS = 10"), filter);
+        assertTrue(filter.contains("LOGIN_WINDOW = Duration.ofMinutes(5)"), filter);
+        assertTrue(filter.contains("LOGIN_BAN_DURATION = Duration.ofMinutes(15)"), filter);
+        assertTrue(filter.contains("/api/auth/login"), filter);
+        assertTrue(filter.contains("redis.getExpire(banKey, TimeUnit.SECONDS)"), filter);
     }
 
     @Test
